@@ -32,6 +32,7 @@ export default function BookingBuilder({
   const [result, setResult] = useState<{ token: string; waUrl: string } | null>(null);
   const [err, setErr] = useState('');
   const [summaryOpen, setSummaryOpen] = useState(true);
+  const [consentAccepted, setConsentAccepted] = useState(false);
 
   useEffect(() => {
     fetch(`/api/availability?date=${encodeURIComponent(date)}`)
@@ -61,6 +62,10 @@ export default function BookingBuilder({
     }
     if (!picked.length) {
       setErr('Please select at least 1 service above.');
+      return;
+    }
+    if (!consentAccepted) {
+      setErr('Please accept the Privacy Policy & Booking Terms to continue.');
       return;
     }
     if (avail && !avail.open) {
@@ -339,6 +344,26 @@ export default function BookingBuilder({
                   </>
                 )}
               </div>
+
+              <label className="mb-3.5 flex cursor-pointer items-start gap-2.5 rounded-xl border border-ink/10 bg-[#FBF6EC] px-3.5 py-2.5 text-[0.78rem] leading-snug text-ink/80">
+                <input
+                  type="checkbox"
+                  checked={consentAccepted}
+                  onChange={(e) => setConsentAccepted(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 shrink-0 accent-[#120D09]"
+                />
+                <span>
+                  I agree to the{' '}
+                  <a href="/about#privacy" target="_blank" rel="noreferrer" className="font-semibold underline hover:text-gold-dark">
+                    Privacy Policy
+                  </a>{' '}
+                  and{' '}
+                  <a href="/about#terms" target="_blank" rel="noreferrer" className="font-semibold underline hover:text-gold-dark">
+                    Booking Terms
+                  </a>
+                  , and consent to receive my token status and appointment confirmation on WhatsApp.
+                </span>
+              </label>
 
               {err && <p className="mb-3 text-[0.84rem] text-[#8c2d23]">{err}</p>}
 

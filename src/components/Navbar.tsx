@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { ShoppingBag } from 'lucide-react';
+import { Menu, ShoppingBag, X } from 'lucide-react';
 
 interface NavbarProps {
   cartCount: number;
@@ -10,8 +10,18 @@ interface NavbarProps {
   onBookNow?: () => void;
 }
 
+const NAV_LINKS = [
+  { href: '/#services', label: 'Services', isNext: false },
+  { href: '/#studio', label: 'Studio', isNext: false },
+  { href: '/#packages', label: 'Bridal', isNext: false },
+  { href: '/#builder', label: 'Book', isNext: false },
+  { href: '/track', label: 'Track Token', isNext: true, highlight: true },
+  { href: '/#products', label: 'Products', isNext: false },
+];
+
 export default function Navbar({ cartCount, onOpenCart, onBookNow }: NavbarProps) {
   const [scrolled, setScrolled] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 40);
@@ -21,57 +31,114 @@ export default function Navbar({ cartCount, onOpenCart, onBookNow }: NavbarProps
   }, []);
 
   return (
-    <nav
-      className={`fixed left-1/2 top-3.5 z-[60] flex w-[min(94vw,1200px)] -translate-x-1/2 items-center justify-between rounded-full border px-5 py-2.5 transition-all duration-300 ${
-        scrolled
-          ? 'border-gold/35 bg-obsidian/85 shadow-[0_16px_38px_rgba(0,0,0,0.34)]'
-          : 'border-white/15 bg-obsidian/35 shadow-[0_10px_30px_rgba(0,0,0,0.22)]'
-      }`}
-      style={{ backdropFilter: 'blur(22px) saturate(145%)' }}
-    >
-      <Link href="/" className="flex items-center gap-2.5 text-white">
-        <img
-          src="/favicon-96x96.png"
-          alt="Moksha by Adeela logo"
-          width={28}
-          height={28}
-          className="h-7 w-7 rounded-full border border-gold/40 object-cover"
-        />
-        <span className="flex items-baseline gap-2 font-serif text-[1.38rem] uppercase tracking-[0.08em]">
-          Moksha <span className="font-sans text-[0.6rem] tracking-[0.2em] text-gold">by Adeela</span>
-        </span>
-      </Link>
+    <header className="fixed left-1/2 top-3 z-[60] w-[min(95vw,1200px)] -translate-x-1/2">
+      <nav
+        className={`flex items-center justify-between gap-2 rounded-full border px-3.5 py-2 transition-all duration-300 md:px-5 md:py-2.5 ${
+          scrolled || menuOpen
+            ? 'border-gold/40 bg-[#120D09]/95 shadow-[0_16px_38px_rgba(0,0,0,0.42)]'
+            : 'border-white/15 bg-[#120D09]/65 shadow-[0_10px_30px_rgba(0,0,0,0.28)]'
+        }`}
+      >
+        <Link href="/" className="flex shrink-0 items-center gap-2 text-white" onClick={() => setMenuOpen(false)}>
+          <img
+            src="/favicon-96x96.png"
+            alt="Moksha by Adeela logo"
+            width={28}
+            height={28}
+            className="h-7 w-7 rounded-full border border-gold/45 object-cover"
+          />
+          <span className="flex items-baseline gap-1.5 font-serif text-[1.18rem] uppercase tracking-[0.07em] md:gap-2 md:text-[1.38rem]">
+            Moksha <span className="hidden font-sans text-[0.58rem] tracking-[0.18em] text-gold sm:inline">by Adeela</span>
+          </span>
+        </Link>
 
-      <div className="hidden items-center gap-5 md:flex">
-        <a href="/#services" className="text-[0.74rem] uppercase tracking-[0.08em] text-white/80 transition hover:text-gold">Services</a>
-        <a href="/#studio" className="text-[0.74rem] uppercase tracking-[0.08em] text-white/80 transition hover:text-gold">Studio</a>
-        <a href="/#packages" className="text-[0.74rem] uppercase tracking-[0.08em] text-white/80 transition hover:text-gold">Bridal</a>
-        <a href="/#builder" className="text-[0.74rem] uppercase tracking-[0.08em] text-white/80 transition hover:text-gold">Book</a>
-        <Link href="/track" className="text-[0.74rem] uppercase tracking-[0.08em] text-white/80 transition hover:text-gold">Track</Link>
-        <a href="/#products" className="text-[0.74rem] uppercase tracking-[0.08em] text-white/80 transition hover:text-gold">Products</a>
-      </div>
+        <div className="hidden items-center gap-5 md:flex">
+          <a href="/#services" className="text-[0.74rem] uppercase tracking-[0.08em] text-white/80 transition hover:text-gold">Services</a>
+          <a href="/#studio" className="text-[0.74rem] uppercase tracking-[0.08em] text-white/80 transition hover:text-gold">Studio</a>
+          <a href="/#packages" className="text-[0.74rem] uppercase tracking-[0.08em] text-white/80 transition hover:text-gold">Bridal</a>
+          <a href="/#builder" className="text-[0.74rem] uppercase tracking-[0.08em] text-white/80 transition hover:text-gold">Book</a>
+          <Link href="/track" className="text-[0.74rem] font-medium uppercase tracking-[0.08em] text-gold transition hover:text-white">Track</Link>
+          <a href="/#products" className="text-[0.74rem] uppercase tracking-[0.08em] text-white/80 transition hover:text-gold">Products</a>
+        </div>
 
-      <div className="flex items-center gap-2.5">
-        <button
-          onClick={onOpenCart}
-          aria-label="Open Cart"
-          className="relative flex h-9 w-9 items-center justify-center rounded-full border border-white/25 bg-white/10 text-white transition hover:border-gold hover:text-gold"
-        >
-          <ShoppingBag className="h-4 w-4" />
-          {cartCount > 0 && (
-            <span className="absolute -right-1 -top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-gold px-1 text-[0.62rem] font-bold text-obsidian">
-              {cartCount}
-            </span>
-          )}
-        </button>
-        <a
-          href="/#builder"
-          onClick={onBookNow}
-          className="btn-gold px-4 py-2 text-[0.7rem]"
-        >
-          Book Now
-        </a>
-      </div>
-    </nav>
+        <div className="flex shrink-0 items-center gap-1.5 md:gap-2.5">
+          <button
+            onClick={onOpenCart}
+            aria-label="Open Cart"
+            className="relative flex h-9 w-9 items-center justify-center rounded-full border border-white/25 bg-white/10 text-white transition hover:border-gold hover:text-gold"
+          >
+            <ShoppingBag className="h-4 w-4" />
+            {cartCount > 0 && (
+              <span className="absolute -right-1 -top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-gold px-1 text-[0.62rem] font-bold text-obsidian">
+                {cartCount}
+              </span>
+            )}
+          </button>
+          <a
+            href="/#builder"
+            onClick={onBookNow}
+            className="btn-gold px-3.5 py-2 text-[0.68rem] md:px-4 md:text-[0.7rem]"
+          >
+            Book Now
+          </a>
+          <button
+            type="button"
+            onClick={() => setMenuOpen((v) => !v)}
+            aria-label={menuOpen ? 'Close menu' : 'Open menu'}
+            className="flex h-9 w-9 items-center justify-center rounded-full border border-gold/35 bg-white/10 text-gold transition hover:bg-gold hover:text-obsidian md:hidden"
+          >
+            {menuOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
+          </button>
+        </div>
+      </nav>
+
+      {/* Mobile Dropdown Navigation Menu */}
+      {menuOpen && (
+        <div className="mt-2 overflow-hidden rounded-2xl border border-gold/30 bg-[#120D09]/98 p-3 text-white shadow-[0_24px_60px_rgba(0,0,0,0.6)] md:hidden">
+          <div className="grid grid-cols-2 gap-2">
+            {NAV_LINKS.map((item) =>
+              item.isNext ? (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  onClick={() => setMenuOpen(false)}
+                  className={`flex items-center justify-center rounded-xl border px-3 py-2.5 text-[0.78rem] font-medium uppercase tracking-[0.1em] transition ${
+                    item.highlight
+                      ? 'border-gold/50 bg-gold/15 text-gold'
+                      : 'border-white/10 bg-white/5 text-white/90 hover:border-gold/40 hover:text-gold'
+                  }`}
+                >
+                  {item.label}
+                </Link>
+              ) : (
+                <a
+                  key={item.href}
+                  href={item.href}
+                  onClick={() => setMenuOpen(false)}
+                  className="flex items-center justify-center rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 text-[0.78rem] font-medium uppercase tracking-[0.1em] text-white/90 transition hover:border-gold/40 hover:text-gold"
+                >
+                  {item.label}
+                </a>
+              )
+            )}
+          </div>
+          <div className="mt-2 flex items-center justify-between border-t border-white/10 px-2 pt-2.5 text-[0.74rem] text-white/65">
+            <Link href="/about" onClick={() => setMenuOpen(false)} className="hover:text-gold">
+              About & Policies
+            </Link>
+            <a
+              href="/#builder"
+              onClick={() => {
+                setMenuOpen(false);
+                onBookNow?.();
+              }}
+              className="font-semibold text-gold"
+            >
+              Book Appointment →
+            </a>
+          </div>
+        </div>
+      )}
+    </header>
   );
 }

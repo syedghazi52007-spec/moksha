@@ -28,6 +28,7 @@ export default function CartDrawer({
   const [order, setOrder] = useState<{ code: string; waUrl: string } | null>(null);
   const [err, setErr] = useState('');
   const [loading, setLoading] = useState(false);
+  const [consentAccepted, setConsentAccepted] = useState(false);
 
   if (!open) return null;
 
@@ -37,6 +38,10 @@ export default function CartDrawer({
     setErr('');
     if (!name.trim() || !phone.trim()) {
       setErr('Enter your name and WhatsApp number to place the order.');
+      return;
+    }
+    if (!consentAccepted) {
+      setErr('Please accept the Privacy Policy & Terms before placing your order.');
       return;
     }
     setLoading(true);
@@ -156,6 +161,25 @@ export default function CartDrawer({
                 className="w-full rounded-xl border border-ink/15 px-3 py-2 text-[0.86rem]"
               />
             </div>
+            <label className="mb-2.5 flex cursor-pointer items-start gap-2 text-[0.74rem] leading-snug text-ink/75">
+              <input
+                type="checkbox"
+                checked={consentAccepted}
+                onChange={(e) => setConsentAccepted(e.target.checked)}
+                className="mt-0.5 h-4 w-4 shrink-0 accent-[#120D09]"
+              />
+              <span>
+                I agree to the{' '}
+                <a href="/about#privacy" target="_blank" rel="noreferrer" className="font-semibold underline">
+                  Privacy Policy
+                </a>{' '}
+                and{' '}
+                <a href="/about#terms" target="_blank" rel="noreferrer" className="font-semibold underline">
+                  Terms
+                </a>{' '}
+                for WhatsApp order confirmation.
+              </span>
+            </label>
             {err && <p className="mb-2 text-[0.78rem] text-[#8c2d23]">{err}</p>}
             <div className="mb-3 flex items-center justify-between text-[0.95rem]">
               <span className="text-muted">Total</span>

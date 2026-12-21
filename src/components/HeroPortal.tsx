@@ -37,11 +37,11 @@ export default function HeroPortal({ onBookNow }: HeroPortalProps) {
       const textFade = 1 - clamp(p / 0.34);
       if (embedRef.current) {
         embedRef.current.style.opacity = textFade.toFixed(3);
-        embedRef.current.style.transform = `translate3d(0, ${(-p * 72).toFixed(1)}px, 0)`;
+        embedRef.current.style.transform = `translate3d(0, ${(-p * 64).toFixed(1)}px, 0)`;
       }
 
       if (videoWrapRef.current) {
-        videoWrapRef.current.style.transform = `scale(${(1 + p * 0.08).toFixed(3)})`;
+        videoWrapRef.current.style.transform = `scale(${(1 + p * 0.06).toFixed(3)})`;
       }
       if (dimRef.current) {
         dimRef.current.style.opacity = (p * 0.58).toFixed(3);
@@ -61,7 +61,7 @@ export default function HeroPortal({ onBookNow }: HeroPortalProps) {
       const innerP = clamp((openP - 0.25) / 0.6);
       if (portalInnerRef.current) {
         portalInnerRef.current.style.opacity = innerP.toFixed(3);
-        portalInnerRef.current.style.transform = `translate3d(0, ${((1 - innerP) * 28).toFixed(1)}px, 0)`;
+        portalInnerRef.current.style.transform = `translate3d(0, ${((1 - innerP) * 24).toFixed(1)}px, 0)`;
       }
 
       const seamOpacity = openP > 0.02 && openP < 0.96 ? Math.sin(openP * Math.PI) * 0.9 : 0;
@@ -106,9 +106,14 @@ export default function HeroPortal({ onBookNow }: HeroPortalProps) {
   }, []);
 
   return (
-    <section ref={stageRef} id="top" className="relative h-[145vh] md:h-[165vh] bg-[#0A0806]">
-      <div className="sticky top-0 h-screen w-full overflow-hidden bg-[#0A0806]">
-        <div ref={videoWrapRef} className="absolute inset-0 z-[1] will-change-transform">
+    <section ref={stageRef} id="top" className="relative h-[142svh] md:h-[165vh] bg-[#0A0806]">
+      <div className="sticky top-0 h-[100svh] w-full overflow-hidden bg-[#0A0806]">
+        {/* Mobile: full 16:9 frame visible so floating gold scissors & serum never crop!
+            Desktop: full-bleed cinematic background */}
+        <div
+          ref={videoWrapRef}
+          className="absolute inset-0 z-[1] flex items-start justify-center pt-[68px] md:items-stretch md:pt-0 will-change-transform"
+        >
           <video
             autoPlay
             muted
@@ -116,7 +121,7 @@ export default function HeroPortal({ onBookNow }: HeroPortalProps) {
             playsInline
             preload="metadata"
             poster="/assets/hero_poster.jpg"
-            className="h-full w-full object-cover"
+            className="h-auto w-full object-contain md:h-full md:w-full md:object-cover"
             style={{ objectPosition: 'center 22%' }}
           >
             <source src="/assets/hero_1080p.mp4" type="video/mp4" />
@@ -128,50 +133,54 @@ export default function HeroPortal({ onBookNow }: HeroPortalProps) {
           className="pointer-events-none absolute inset-0 z-[2] bg-[#090704] opacity-0 will-change-[opacity]"
         />
 
+        {/* Seamless dark vignette blending video top & bottom into #0A0806 */}
         <div
           className="pointer-events-none absolute inset-0 z-[3]"
           style={{
             background:
-              'linear-gradient(to bottom, rgba(10,8,6,0.45) 0%, transparent 24%, transparent 56%, rgba(10,8,6,0.92) 96%, #0A0806 100%)',
+              'linear-gradient(to bottom, rgba(10,8,6,0.52) 0%, transparent 18%, transparent 50%, rgba(10,8,6,0.92) 78%, #0A0806 100%)',
           }}
         />
 
         <div
           ref={embedRef}
-          className="absolute inset-0 z-[4] flex flex-col items-center justify-end px-5 pb-12 text-center md:pb-20 will-change-transform"
-          style={{ textShadow: '0 8px 28px rgba(0,0,0,0.75)' }}
+          className="absolute inset-0 z-[4] flex flex-col items-center justify-end px-4 pb-8 text-center md:px-5 md:pb-20 will-change-transform"
+          style={{ textShadow: '0 8px 28px rgba(0,0,0,0.8)' }}
         >
-          <div className="mb-2.5 text-[0.72rem] uppercase tracking-[0.3em] text-[#EBD39A]">
+          <div className="mb-1.5 text-[0.65rem] uppercase tracking-[0.28em] text-[#EBD39A] md:mb-2.5 md:text-[0.72rem]">
             River Garden · Gujrat
           </div>
-          <h1 className="font-serif text-[clamp(2.9rem,6.4vw,5.4rem)] font-normal leading-[0.98] tracking-[0.05em] text-[#FFF8EA]">
+          <h1 className="font-serif text-[clamp(2.35rem,9.2vw,5.4rem)] font-normal leading-[0.98] tracking-[0.04em] text-[#FFF8EA]">
             Moksha by Adeela
           </h1>
-          <p className="mx-auto mb-6 mt-3 max-w-[500px] text-[clamp(0.92rem,1.3vw,1.06rem)] font-light text-[#F4EAD5]/85">
+          <p className="mx-auto mb-5 mt-2 max-w-[460px] text-[clamp(0.88rem,1.3vw,1.06rem)] font-light text-[#F4EAD5]/85 md:mb-6 md:mt-3">
             Where beauty meets elegance.
           </p>
-          <div className="flex flex-wrap justify-center gap-3">
-            <a href="#builder" onClick={onBookNow} className="btn-gold">
+
+          {/* Clean symmetric 2x2 grid on mobile, inline row on desktop */}
+          <div className="grid w-full max-w-[350px] grid-cols-2 gap-2.5 md:flex md:max-w-none md:flex-wrap md:justify-center md:gap-3">
+            <a href="#builder" onClick={onBookNow} className="btn-gold justify-center px-3 py-2.5 text-[0.68rem] md:px-6 md:py-3 md:text-[0.74rem]">
               Book Appointment
             </a>
-            <a href="#builder" className="btn-outline-hero">
+            <a href="#builder" className="btn-outline-hero justify-center px-3 py-2.5 text-[0.68rem] md:px-6 md:py-3 md:text-[0.74rem]">
               Build Package
             </a>
-            <a href="#tracker" className="btn-outline-hero">
+            <a href="#tracker" className="btn-outline-hero justify-center px-3 py-2.5 text-[0.68rem] md:px-6 md:py-3 md:text-[0.74rem]">
               Track Token
             </a>
             <a
               href={waLink('Assalam o Alaikum Moksha by Adeela! I would like to inquire about booking.')}
               target="_blank"
               rel="noreferrer"
-              className="btn-outline-hero"
+              className="btn-outline-hero justify-center px-3 py-2.5 text-[0.68rem] md:px-6 md:py-3 md:text-[0.74rem]"
             >
               WhatsApp
             </a>
           </div>
-          <div className="mt-6 flex flex-col items-center gap-1.5 text-[0.64rem] uppercase tracking-[0.24em] text-[#EBD39A]/85">
+
+          <div className="mt-5 flex flex-col items-center gap-1 text-[0.6rem] uppercase tracking-[0.24em] text-[#EBD39A]/85 md:mt-6 md:text-[0.64rem]">
             <span>Scroll to Explore</span>
-            <span className="h-7 w-px bg-gradient-to-b from-[#CFA660] to-transparent animate-pulse" />
+            <span className="h-5 w-px bg-gradient-to-b from-[#CFA660] to-transparent animate-pulse md:h-7" />
           </div>
         </div>
 
@@ -232,12 +241,12 @@ export default function HeroPortal({ onBookNow }: HeroPortalProps) {
             <div className="inline-block rounded-full border border-[#EBD39A]/50 bg-[#1A130C]/75 px-4 py-1 text-[0.68rem] font-semibold uppercase tracking-[0.26em] text-[#EBD39A]">
               Signature Menu
             </div>
-            <h2 className="mt-4 font-serif text-[clamp(2.4rem,5.2vw,4.5rem)] font-normal leading-[1.04] text-[#FAF5EB]">
+            <h2 className="mt-4 font-serif text-[clamp(2.1rem,5.2vw,4.5rem)] font-normal leading-[1.04] text-[#FAF5EB]">
               Crafted Around
               <br />
               <span className="text-[#EBD39A]">Unhurried Luxury</span>
             </h2>
-            <p className="mx-auto mt-4 max-w-[500px] text-[0.98rem] leading-relaxed text-[#EFE3CC]/90">
+            <p className="mx-auto mt-4 max-w-[500px] text-[0.92rem] leading-relaxed text-[#EFE3CC]/90 md:text-[0.98rem]">
               Explore our signature hair, bridal makeup, skin aesthetics, nails, and organic mehendi menu.
             </p>
           </div>
