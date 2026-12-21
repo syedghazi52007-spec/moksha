@@ -52,6 +52,12 @@ export default function ControlDashboard() {
   const [newAdminPass, setNewAdminPass] = useState('');
   const [confirmAdminPass, setConfirmAdminPass] = useState('');
 
+  // Owner / About Moksha editor
+  const [ownerName, setOwnerName] = useState('Adeela');
+  const [ownerRole, setOwnerRole] = useState('Founder & Lead Bridal Artist');
+  const [ownerBio, setOwnerBio] = useState('');
+  const [ownerImg, setOwnerImg] = useState('/assets/bridal_makeup.jpg');
+
   // New Service
   const [newSvcName, setNewSvcName] = useState('');
   const [newSvcCat, setNewSvcCat] = useState('Makeup');
@@ -72,12 +78,13 @@ export default function ControlDashboard() {
   };
 
   const loadAll = useCallback(async () => {
-    const [qRes, oRes, cRes, catRes, lRes] = await Promise.all([
+    const [qRes, oRes, cRes, catRes, lRes, stRes] = await Promise.all([
       fetch('/api/control/queue'),
       fetch('/api/control/orders'),
       fetch('/api/control/catalog'),
       fetch('/api/control/categories'),
       fetch('/api/control/security'),
+      fetch('/api/control/settings'),
     ]);
     if (qRes.ok) setBookings((await qRes.json()).bookings || []);
     if (oRes.ok) setOrders((await oRes.json()).orders || []);
@@ -92,6 +99,13 @@ export default function ControlDashboard() {
       if (ct.product_categories?.length) setProdCats(ct.product_categories);
     }
     if (lRes.ok) setLogs((await lRes.json()).logs || []);
+    if (stRes?.ok) {
+      const st = (await stRes.json()).settings || {};
+      if (st.owner_name) setOwnerName(st.owner_name);
+      if (st.owner_role) setOwnerRole(st.owner_role);
+      if (st.owner_bio) setOwnerBio(st.owner_bio);
+      if (st.owner_image_url) setOwnerImg(st.owner_image_url);
+    }
   }, []);
 
   useEffect(() => {
@@ -280,6 +294,20 @@ export default function ControlDashboard() {
     }
   }
 
+  async function saveOwner() {
+    const res = await fetch('/api/control/settings', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        owner_name: ownerName,
+        owner_role: ownerRole,
+        owner_bio: ownerBio,
+        owner_image_url: ownerImg,
+      }),
+    });
+    if (res.ok) flash('About Moksha owner details updated!');
+  }
+
   async function clearDemoData() {
     if (!window.confirm('Clear ALL test bookings, orders, and tickets from D1? Services & Products will stay safe.')) return;
     const res = await fetch('/api/control/security', {
@@ -293,28 +321,42 @@ export default function ControlDashboard() {
     }
   }
 
+  const bookingsByDate = bookings.reduce<Record<string, BookingRecord[]>>((acc, b) => {
+    const d = b.booking_date || 'Undated';
+    (acc[d] = acc[d] || []).push(b);
+    return acc;
+  }, {});
+  const sortedBookingDates = Object.keys(bookingsByDate).sort((a, b) => b.localeCompare(a));
+
+  const ordersByDate = orders.reduce<Record<string, OrderRecord[]>>((acc, o) => {
+    const d = (o.created_at || '').slice(0, 10) || 'Today';
+    (acc[d] = acc[d] || []).push(o);
+    return acc;
+  }, {});
+  const sortedOrderDates = Object.keys(ordersByDate).sort((a, b) => b.localeCompare(a));
+
   if (authed === null) {
-    return <div className="flex min-h-screen items-center justify-center bg-[#120D09] text-sm text-[#EBD39A]">Checking session…</div>;
+    return <div className="flex min-h-screen items-center justify-center bg-[#FAF5EB] text-sm text-[#7D5B2B]">Checking session…</div>;
   }
 
   if (!authed) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#0A0806] px-5">
-        <div className="w-full max-w-[390px] rounded-2xl border border-[#CFA660]/35 bg-[#17110C] p-8 text-center text-white shadow-2xl">
-          <div className="text-[0.68rem] uppercase tracking-[0.24em] text-[#EBD39A]">Restricted Studio Access</div>
+      <div className="flex min-h-screen items-center justify-center bg-gradient-to-b from-[#FAF5EB] to-[#EBD8AE] px-5">
+        <div className="w-full max-w-[390px] rounded-2xl border border-[#C7A15E]/40 bg-[#FFFBF4] p-8 text-center text-[#18120C] shadow-2xl">
+          <div className="text-[0.68rem] uppercase tracking-[0.24em] text-[#7D5B2B]">Restricted Studio Access</div>
           <h1 className="mt-2 font-serif text-[2.1rem]">Moksha Control</h1>
-          <p className="mt-1 text-[0.84rem] text-white/60">Protected by HTTP-only signed session.</p>
+          <p className="mt-1 text-[0.84rem] text-[#6A553E]">Protected by HTTP-only signed session.</p>
           <input
             type="password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && login()}
             placeholder="Admin Password"
-            className="mt-5 w-full rounded-xl border border-[#CFA660]/35 bg-[#0C0906] px-4 py-3 text-center text-white outline-none focus:border-[#EBD39A]"
+            className="mt-5 w-full rounded-xl border border-[#CFA660]/35 bg-white px-4 py-3 text-center text-[#18120C] outline-none focus:border-[#EBD39A]"
           />
           {loginErr && <p className="mt-2 text-[0.8rem] text-red-400">{loginErr}</p>}
           <button onClick={login} className="btn-gold mt-4 w-full">Unlock Control Panel</button>
-          <Link href="/" className="mt-4 inline-block text-[0.76rem] text-white/50 hover:text-[#EBD39A]">← Back to Site</Link>
+          <Link href="/" className="mt-4 inline-block text-[0.76rem] text-[#7D5B2B] hover:underline">← Back to Site</Link>
         </div>
       </div>
     );
@@ -322,22 +364,22 @@ export default function ControlDashboard() {
 
   return (
     <div className="min-h-screen bg-[#f4efe7] text-[#18120C]">
-      <header className="flex items-center justify-between bg-[#120D09] px-5 py-3.5 text-[#FAF5EB] border-b border-[#CFA660]/30">
+      <header className="flex items-center justify-between bg-[#FFFBF4] px-5 py-3.5 text-[#1A130D] border-b border-[#C7A15E]/35 shadow-sm">
         <div className="flex items-center gap-3">
-          <strong className="font-serif text-[1.35rem] tracking-wide text-[#EBD39A]">Moksha Control</strong>
-          <span className="hidden rounded-full border border-[#CFA660]/40 bg-[#2A1F14] px-2.5 py-0.5 text-[0.65rem] font-semibold uppercase tracking-[0.12em] text-[#EBD39A] sm:inline">
+          <strong className="font-serif text-[1.35rem] tracking-wide text-[#7D5B2B]">Moksha Control</strong>
+          <span className="hidden rounded-full border border-[#CFA660]/40 bg-[#F5E8CE] px-2.5 py-0.5 text-[0.65rem] font-semibold uppercase tracking-[0.12em] text-[#7D5B2B] sm:inline">
             Secure · Server-Verified
           </span>
         </div>
         <div className="flex items-center gap-3 text-[0.8rem]">
-          <Link href="/" className="text-[#FAF5EB]/80 hover:text-[#EBD39A]">View Site</Link>
-          <button onClick={logout} className="rounded-full border border-[#CFA660]/40 px-3.5 py-1 hover:bg-[#CFA660]/20">Logout</button>
+          <Link href="/" className="text-[#5A4632] hover:text-[#7D5B2B] font-medium">View Site</Link>
+          <button onClick={logout} className="rounded-full border border-[#C7A15E]/50 px-3.5 py-1 text-[#7D5B2B] hover:bg-[#F5E8CE]">Logout</button>
         </div>
       </header>
 
       {msg && (
         <div className="mx-auto mt-3 max-w-[1320px] px-5">
-          <div className="rounded-xl border border-[#CFA660] bg-[#120D09] px-4 py-2.5 text-sm text-[#EBD39A]">
+          <div className="rounded-xl border border-[#CFA660] bg-[#F4E7CC] border-[#C7A15E] px-4 py-2.5 text-sm font-medium text-[#5C411D]">
             {msg}
           </div>
         </div>
@@ -359,7 +401,7 @@ export default function ControlDashboard() {
               onClick={() => setTab(k)}
               className={`whitespace-nowrap rounded-xl px-4 py-2.5 text-left text-[0.84rem] font-medium transition ${
                 tab === k
-                  ? 'bg-[#120D09] text-[#EBD39A] shadow-md'
+                  ? 'bg-gradient-to-r from-[#EBD39A] to-[#DEC07D] text-[#18120C] shadow-sm font-semibold'
                   : 'border border-[#CFA660]/25 bg-white text-[#18120C] hover:bg-[#EFE3CC]'
               }`}
             >
@@ -372,12 +414,12 @@ export default function ControlDashboard() {
           {tab === 'overview' && (
             <div className="space-y-6">
               <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-                <div className="rounded-xl bg-[#120D09] p-4 text-[#FAF5EB]">
-                  <div className="text-[0.68rem] uppercase tracking-[0.14em] text-[#EBD39A]">Bookings</div>
+                <div className="rounded-xl bg-[#FBF3E2] border border-[#C7A15E]/35 p-4 text-[#18120C]">
+                  <div className="text-[0.68rem] uppercase tracking-[0.14em] text-[#7D5B2B]">Bookings</div>
                   <div className="mt-1 font-serif text-[2rem]">{bookings.length}</div>
                 </div>
-                <div className="rounded-xl bg-[#120D09] p-4 text-[#FAF5EB]">
-                  <div className="text-[0.68rem] uppercase tracking-[0.14em] text-[#EBD39A]">Product Orders</div>
+                <div className="rounded-xl bg-[#FBF3E2] border border-[#C7A15E]/35 p-4 text-[#18120C]">
+                  <div className="text-[0.68rem] uppercase tracking-[0.14em] text-[#7D5B2B]">Product Orders</div>
                   <div className="mt-1 font-serif text-[2rem]">{orders.length}</div>
                 </div>
                 <div className="rounded-xl bg-[#F4E9D2] p-4 text-[#120D09]">
@@ -422,74 +464,82 @@ export default function ControlDashboard() {
 
           {tab === 'queue' && (
             <div>
-              <h2 className="mb-4 font-serif text-[1.6rem]">Live Bookings & Queue</h2>
-              <div className="overflow-x-auto">
-                <table className="w-full border-collapse text-left text-[0.84rem]">
-                  <thead className="bg-[#f8f3e9]">
-                    <tr>
-                      <th className="p-2.5">Token</th>
-                      <th className="p-2.5">Client</th>
-                      <th className="p-2.5">Date</th>
-                      <th className="p-2.5">Total</th>
-                      <th className="p-2.5">Status</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {bookings.map((b) => (
-                      <tr key={b.id} className="border-t border-[#efe7d8]">
-                        <td className="p-2.5 font-mono font-semibold">{b.token_code}</td>
-                        <td className="p-2.5">
-                          <div className="font-medium">{b.client_name}</div>
-                          <a href={waLink(`Hi ${b.client_name}, regarding your Moksha token ${b.token_code}`, b.client_phone)} target="_blank" rel="noreferrer" className="text-xs text-[#7D5B2B] underline">
-                            {b.client_phone}
-                          </a>
-                        </td>
-                        <td className="p-2.5">{b.booking_date}</td>
-                        <td className="p-2.5 font-semibold">{formatPKR(b.total_pkr)}</td>
-                        <td className="p-2.5">
-                          <select value={b.status} onChange={(e) => updateBookingStatus(b.id, e.target.value as BookingStatus)} className="rounded border px-2 py-1 text-[0.8rem]">
-                            {['pending', 'confirmed', 'waiting', 'in_chair', 'completed', 'late', 'no_show', 'cancelled'].map((st) => <option key={st}>{st}</option>)}
-                          </select>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <h2 className="mb-4 font-serif text-[1.6rem]">Live Bookings & Queue (Date-Wise)</h2>
+              {sortedBookingDates.length ? sortedBookingDates.map((d) => (
+                <div key={d} className="mb-5">
+                  <div className="mb-2 flex items-center justify-between rounded-lg bg-[#F5E8CE] px-3.5 py-2 text-xs font-semibold uppercase tracking-[0.12em] text-[#6B4E23]">
+                    <span>{d}</span>
+                    <span>{bookingsByDate[d].length} Booking{bookingsByDate[d].length > 1 ? 's' : ''}</span>
+                  </div>
+                  <div className="overflow-x-auto rounded-xl border border-[#e5dccb]">
+                    <table className="w-full border-collapse text-left text-[0.84rem]">
+                      <tbody>
+                        {bookingsByDate[d].map((b) => (
+                          <tr key={b.id} className="border-t border-[#efe7d8] first:border-t-0">
+                            <td className="p-2.5 font-mono font-semibold text-[#7D5B2B]">{b.token_code}</td>
+                            <td className="p-2.5">
+                              <div className="font-medium">{b.client_name}</div>
+                              <a href={waLink(`Hi ${b.client_name}, regarding your Moksha token ${b.token_code}`, b.client_phone)} target="_blank" rel="noreferrer" className="text-xs text-[#7D5B2B] underline">
+                                {b.client_phone}
+                              </a>
+                            </td>
+                            <td className="p-2.5 font-semibold">{formatPKR(b.total_pkr)}</td>
+                            <td className="p-2.5">
+                              <select value={b.status} onChange={(e) => updateBookingStatus(b.id, e.target.value as BookingStatus)} className="rounded border border-[#C7A15E]/50 bg-[#FFFBF4] px-2 py-1 text-[0.8rem]">
+                                {['pending', 'confirmed', 'waiting', 'in_chair', 'completed', 'late', 'no_show', 'cancelled'].map((st) => <option key={st}>{st}</option>)}
+                              </select>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )) : (
+                <p className="py-8 text-center text-sm text-slate-500">No bookings yet.</p>
+              )}
             </div>
           )}
 
           {tab === 'orders' && (
             <div>
-              <h2 className="mb-4 font-serif text-[1.6rem]">Product Orders (Cart Checkout)</h2>
-              <div className="space-y-3">
-                {orders.length ? orders.map((o) => (
-                  <div key={o.id} className="rounded-xl border border-[#e5dccb] bg-[#fcf9f3] p-4">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div>
-                        <strong className="font-mono text-[#7D5B2B]">{o.order_code}</strong>
-                        <span className="ml-2 font-semibold">{o.customer_name}</span>
-                        <span className="ml-2 text-xs text-slate-500">· {o.customer_phone}</span>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <strong>{formatPKR(o.total_pkr)}</strong>
-                        <select value={o.status} onChange={(e) => updateOrderStatus(o.id, e.target.value)} className="rounded border px-2 py-1 text-xs">
-                          {['pending', 'confirmed', 'dispatched', 'delivered', 'cancelled'].map((s) => <option key={s}>{s}</option>)}
-                        </select>
-                        <button onClick={() => deleteOrder(o.id)} className="text-xs text-red-600 hover:underline">Delete</button>
-                      </div>
-                    </div>
-                    {o.customer_address && <div className="mt-1 text-xs text-slate-600">Address: {o.customer_address}</div>}
-                    <ul className="mt-2 space-y-0.5 text-xs text-slate-700">
-                      {o.items?.map((it, idx) => (
-                        <li key={idx}>• {it.name} {it.size_label ? `(${it.size_label})` : ''} × {it.qty} = {formatPKR(it.price_pkr * it.qty)}</li>
-                      ))}
-                    </ul>
+              <h2 className="mb-4 font-serif text-[1.6rem]">Product Orders (Date-Wise)</h2>
+              {sortedOrderDates.length ? sortedOrderDates.map((d) => (
+                <div key={d} className="mb-5">
+                  <div className="mb-2 flex items-center justify-between rounded-lg bg-[#F5E8CE] px-3.5 py-2 text-xs font-semibold uppercase tracking-[0.12em] text-[#6B4E23]">
+                    <span>{d}</span>
+                    <span>{ordersByDate[d].length} Order{ordersByDate[d].length > 1 ? 's' : ''}</span>
                   </div>
-                )) : (
-                  <p className="py-8 text-center text-sm text-slate-500">No product orders yet. Cart checkouts appear here automatically with server-verified prices.</p>
-                )}
-              </div>
+                  <div className="space-y-2.5">
+                    {ordersByDate[d].map((o) => (
+                      <div key={o.id} className="rounded-xl border border-[#e5dccb] bg-[#fcf9f3] p-4">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <strong className="font-mono text-[#7D5B2B]">{o.order_code}</strong>
+                            <span className="ml-2 font-semibold">{o.customer_name}</span>
+                            <span className="ml-2 text-xs text-slate-500">· {o.customer_phone}</span>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <strong>{formatPKR(o.total_pkr)}</strong>
+                            <select value={o.status} onChange={(e) => updateOrderStatus(o.id, e.target.value)} className="rounded border border-[#C7A15E]/50 bg-white px-2 py-1 text-xs">
+                              {['pending', 'confirmed', 'dispatched', 'delivered', 'cancelled'].map((s) => <option key={s}>{s}</option>)}
+                            </select>
+                            <button onClick={() => deleteOrder(o.id)} className="text-xs text-red-600 hover:underline">Delete</button>
+                          </div>
+                        </div>
+                        {o.customer_address && <div className="mt-1 text-xs text-slate-600">Address: {o.customer_address}</div>}
+                        <ul className="mt-2 space-y-0.5 text-xs text-slate-700">
+                          {o.items?.map((it, idx) => (
+                            <li key={idx}>• {it.name} {it.size_label ? `(${it.size_label})` : ''} × {it.qty} = {formatPKR(it.price_pkr * it.qty)}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )) : (
+                <p className="py-8 text-center text-sm text-slate-500">No product orders yet. Cart checkouts appear here automatically with server-verified prices.</p>
+              )}
             </div>
           )}
 
@@ -499,7 +549,7 @@ export default function ControlDashboard() {
                 <h2 className="mb-3 font-serif text-[1.45rem]">Service Categories</h2>
                 <div className="mb-3 flex gap-2">
                   <input value={newSvcCatInput} onChange={(e) => setNewSvcCatInput(e.target.value)} placeholder="New category (e.g. Waxing)" className="flex-1 rounded border px-3 py-1.5 text-sm" />
-                  <button onClick={() => addCategory('service', newSvcCatInput)} className="rounded bg-[#120D09] px-4 py-1.5 text-sm text-[#EBD39A]">+ Add</button>
+                  <button onClick={() => addCategory('service', newSvcCatInput)} className="rounded bg-[#EBD39A] border border-[#C7A15E] px-4 py-1.5 text-sm font-semibold text-[#18120C] hover:bg-[#DEC07D]">+ Add</button>
                 </div>
                 <div className="flex flex-wrap gap-2">
                   {svcCats.map((c) => (
@@ -515,7 +565,7 @@ export default function ControlDashboard() {
                 <h2 className="mb-3 font-serif text-[1.45rem]">Product Categories</h2>
                 <div className="mb-3 flex gap-2">
                   <input value={newProdCatInput} onChange={(e) => setNewProdCatInput(e.target.value)} placeholder="New category (e.g. Serums)" className="flex-1 rounded border px-3 py-1.5 text-sm" />
-                  <button onClick={() => addCategory('product', newProdCatInput)} className="rounded bg-[#120D09] px-4 py-1.5 text-sm text-[#EBD39A]">+ Add</button>
+                  <button onClick={() => addCategory('product', newProdCatInput)} className="rounded bg-[#EBD39A] border border-[#C7A15E] px-4 py-1.5 text-sm font-semibold text-[#18120C] hover:bg-[#DEC07D]">+ Add</button>
                 </div>
                 <div className="flex flex-wrap gap-2">
                   {prodCats.map((c) => (
@@ -550,7 +600,7 @@ export default function ControlDashboard() {
                 </div>
                 <div className="flex items-center justify-between pt-1">
                   {newSvcImg ? <img src={newSvcImg} alt="Preview" className="h-12 w-16 rounded object-cover" /> : <span className="text-xs text-slate-500">Add categories from Categories tab anytime.</span>}
-                  <button onClick={addService} className="rounded bg-[#120D09] px-4 py-1.5 text-sm font-medium text-[#EBD39A]">+ Add Service</button>
+                  <button onClick={addService} className="rounded bg-[#EBD39A] border border-[#C7A15E] px-4 py-1.5 text-sm font-semibold text-[#18120C] hover:bg-[#DEC07D]">+ Add Service</button>
                 </div>
               </div>
               <div className="space-y-2">
@@ -595,7 +645,7 @@ export default function ControlDashboard() {
                 </div>
                 <div className="flex items-center justify-between pt-1">
                   {newProdImg ? <img src={newProdImg} alt="Preview" className="h-12 w-16 rounded object-cover" /> : <span className="text-xs text-slate-500">Manage product categories from Categories tab.</span>}
-                  <button onClick={addProduct} className="rounded bg-[#120D09] px-4 py-1.5 text-sm font-medium text-[#EBD39A]">+ Add Product</button>
+                  <button onClick={addProduct} className="rounded bg-[#EBD39A] border border-[#C7A15E] px-4 py-1.5 text-sm font-semibold text-[#18120C] hover:bg-[#DEC07D]">+ Add Product</button>
                 </div>
               </div>
               <div className="space-y-2">
@@ -627,7 +677,25 @@ export default function ControlDashboard() {
                   <input type="password" value={newAdminPass} onChange={(e) => setNewAdminPass(e.target.value)} placeholder="New password" className="rounded border px-3 py-2 text-sm" />
                   <input type="password" value={confirmAdminPass} onChange={(e) => setConfirmAdminPass(e.target.value)} placeholder="Confirm password" className="rounded border px-3 py-2 text-sm" />
                 </div>
-                <button onClick={changePassword} className="mt-2.5 rounded bg-[#120D09] px-5 py-2 text-sm font-medium text-[#EBD39A]">Update Password</button>
+                <button onClick={changePassword} className="mt-2.5 rounded bg-[#EBD39A] border border-[#C7A15E] px-5 py-2 text-sm font-semibold text-[#18120C] hover:bg-[#DEC07D]">Update Password</button>
+              </div>
+
+              <div className="border-t border-[#e5dccb] pt-5">
+                <h2 className="mb-2 font-serif text-[1.5rem]">About Moksha — Owner Profile</h2>
+                <p className="mb-3 text-xs text-slate-600">Shows on <strong>/about</strong> (Owner photo on left, bio on right).</p>
+                <div className="grid max-w-[620px] grid-cols-1 gap-2.5 sm:grid-cols-2">
+                  <input value={ownerName} onChange={(e) => setOwnerName(e.target.value)} placeholder="Owner Name" className="rounded border px-3 py-2 text-sm" />
+                  <input value={ownerRole} onChange={(e) => setOwnerRole(e.target.value)} placeholder="Role / Title" className="rounded border px-3 py-2 text-sm" />
+                </div>
+                <textarea value={ownerBio} onChange={(e) => setOwnerBio(e.target.value)} placeholder="Owner bio / story..." rows={3} className="mt-2.5 w-full max-w-[620px] rounded border px-3 py-2 text-sm" />
+                <div className="mt-2.5 flex flex-wrap items-center gap-3">
+                  <img src={ownerImg || '/assets/bridal_makeup.jpg'} alt="Owner" className="h-14 w-12 rounded-lg border object-cover" />
+                  <label className="cursor-pointer rounded border border-[#C7A15E] bg-[#FFFBF4] px-3 py-1.5 text-xs font-medium text-[#7D5B2B] hover:bg-[#F5E8CE]">
+                    {uploading ? 'Uploading…' : 'Upload Owner Photo'}
+                    <input type="file" accept="image/*" className="hidden" onChange={async (e) => { const f = e.target.files?.[0]; if (f) { const u = await uploadToCloudinary(f); if (u) setOwnerImg(u); } }} />
+                  </label>
+                  <button onClick={saveOwner} className="rounded bg-[#EBD39A] border border-[#C7A15E] px-5 py-1.5 text-sm font-semibold text-[#18120C]">Save Owner Info</button>
+                </div>
               </div>
 
               <div className="border-t border-[#e5dccb] pt-5">

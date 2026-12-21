@@ -20,5 +20,22 @@ export async function onRequestGet({ env }) {
     }
   }
 
-  return json({ services, products, packages });
+  let owner = {
+    name: 'Adeela',
+    role: 'Founder & Lead Bridal Artist',
+    bio: 'At Moksha by Adeela in River Garden, Gujrat, every appointment is crafted around calm, unhurried luxury. With years of experience in HD bridal artistry, hair transformation, skin aesthetics, and organic mehendi, our studio blends timeless elegance with modern skin-first beauty.',
+    image_url: '/assets/bridal_makeup.jpg',
+  };
+  if (env?.DB) {
+    try {
+      const oRes = await env.DB.prepare("SELECT key, value FROM settings WHERE key IN ('owner_name','owner_role','owner_bio','owner_image_url')").all();
+      for (const r of oRes.results || []) {
+        if (r.key === 'owner_name' && r.value) owner.name = r.value;
+        if (r.key === 'owner_role' && r.value) owner.role = r.value;
+        if (r.key === 'owner_bio' && r.value) owner.bio = r.value;
+        if (r.key === 'owner_image_url' && r.value) owner.image_url = r.value;
+      }
+    } catch {}
+  }
+  return json({ services, products, packages, owner });
 }

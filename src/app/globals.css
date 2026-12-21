@@ -50,7 +50,7 @@ body {
   opacity: 0;
   background: linear-gradient(to bottom, transparent, #F1DDB0 18%, #CFA660 50%, #F1DDB0 82%, transparent);
   box-shadow: 0 0 16px rgba(241, 221, 176, 0.55);
-  will-change: transform, opacity;
+  
 }
 
 /* Fast GPU-composited card (NO heavy backdrop-filter or multi-card blur!) */
@@ -120,7 +120,7 @@ body {
     opacity 0.24s ease,
     box-shadow 0.28s cubic-bezier(0.22, 1, 0.36, 1),
     border-color 0.24s ease;
-  will-change: transform, opacity;
+  
 }
 .spotlight-group .spot-item:hover {
   opacity: 1 !important;
