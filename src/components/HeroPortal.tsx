@@ -150,18 +150,22 @@ export default function HeroPortal({ onBookNow }: HeroPortalProps) {
           ref={embedRef}
           className="absolute inset-0 z-[4] flex flex-col items-center justify-center pt-[52px] pb-14 text-center md:justify-end md:px-5 md:pt-0 md:pb-7 will-change-transform"
         >
-          {/* Mobile-only unified warm espresso + antique gold ambient canvas (desktop untouched!) */}
+          {/* Mobile-only layered dark-light-dark-light luxury gradient canvas (desktop untouched!) */}
           <div
             className="pointer-events-none absolute inset-0 -z-[2] md:hidden"
             style={{
-              background:
-                'radial-gradient(ellipse 110% 62% at 50% 34%, rgba(196,154,82,0.28) 0%, rgba(112,80,36,0.18) 38%, rgba(22,15,9,0.96) 72%, #0C0906 100%)',
+              background: [
+                'radial-gradient(ellipse 85% 36% at 50% 38%, rgba(212,170,96,0.22) 0%, rgba(120,86,36,0.10) 52%, transparent 80%)',
+                'radial-gradient(ellipse 75% 28% at 50% 72%, rgba(198,154,82,0.14) 0%, transparent 72%)',
+                'linear-gradient(180deg, #070503 0%, #140E08 18%, #090604 36%, #1D150C 54%, #0B0805 74%, #161009 88%, #070503 100%)',
+              ].join(', '),
             }}
           />
 
-          {/* Seamless borderless full-bleed embedded video (no box, no TV frame!) */}
-          <div className="relative -mb-4 flex w-full flex-col items-center md:hidden">
-            <div className="relative w-full overflow-hidden">
+          {/* True seamless video blend: mix-blend-screen turns black pixels 100% transparent!
+              Zero top line, zero bottom line, zero box — portrait & gold elements float directly on canvas. */}
+          <div className="relative -mb-6 flex w-full flex-col items-center md:hidden">
+            <div className="relative w-full">
               <video
                 autoPlay
                 muted
@@ -169,35 +173,18 @@ export default function HeroPortal({ onBookNow }: HeroPortalProps) {
                 playsInline
                 preload="metadata"
                 poster="/assets/hero_poster.jpg"
-                className="block h-auto w-full object-cover"
+                className="block h-auto w-full object-cover mix-blend-screen"
                 style={{
                   maskImage:
-                    'radial-gradient(ellipse 92% 84% at 50% 48%, #000 54%, rgba(0,0,0,0.65) 74%, transparent 100%)',
+                    'linear-gradient(180deg, transparent 0%, #000 18%, #000 72%, transparent 100%)',
                   WebkitMaskImage:
-                    'radial-gradient(ellipse 92% 84% at 50% 48%, #000 54%, rgba(0,0,0,0.65) 74%, transparent 100%)',
+                    'linear-gradient(180deg, transparent 0%, #000 18%, #000 72%, transparent 100%)',
                 }}
               >
                 <source src="/assets/hero_1080p.mp4" type="video/mp4" />
               </video>
-              {/* Unified color-matching warm gold coating over the video so it blends into the hero */}
-              <div
-                className="pointer-events-none absolute inset-0"
-                style={{
-                  background:
-                    'linear-gradient(180deg, rgba(16,11,7,0.42) 0%, rgba(196,154,82,0.10) 42%, rgba(22,15,9,0.72) 86%, rgba(12,9,6,0.98) 100%)',
-                }}
-              />
             </div>
           </div>
-
-          {/* Subtle ambient gold glow uniting video & text/buttons into one layer */}
-          <div
-            className="pointer-events-none absolute inset-x-0 bottom-0 top-[30%] -z-[1] md:hidden"
-            style={{
-              background:
-                'radial-gradient(ellipse 90% 55% at 50% 25%, rgba(207,166,96,0.16) 0%, rgba(18,12,8,0) 70%)',
-            }}
-          />
 
           {/* Text + Solid High-Contrast Action Buttons */}
           <div
