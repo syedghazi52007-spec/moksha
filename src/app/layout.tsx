@@ -1,15 +1,63 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import SeoStructuredData from '@/components/SeoStructuredData';
 import './globals.css';
 
+const SITE_URL = 'https://moksha-by-adeela.pages.dev';
+
+export const viewport: Viewport = {
+  themeColor: '#120D09',
+  width: 'device-width',
+  initialScale: 1,
+};
+
 export const metadata: Metadata = {
-  title: 'Moksha by Adeela — River Garden, Gujrat',
+  metadataBase: new URL(SITE_URL),
+  title: {
+    default: 'Moksha by Adeela — Luxury Bridal & Beauty Salon in Gujrat',
+    template: '%s | Moksha by Adeela',
+  },
   description:
-    'Where beauty meets elegance. Luxury bridal makeup, hair artistry, aesthetics, nails, and organic mehendi in River Garden, Gujrat.',
+    'Where beauty meets elegance. Luxury bridal makeup, hair artistry, keratin, skin aesthetics, nails, and organic mehendi in River Garden, Gujrat. Book online and track your live token.',
+  keywords: [
+    'Moksha by Adeela',
+    'bridal makeup Gujrat',
+    'best salon in Gujrat',
+    'beauty parlour River Garden Gujrat',
+    'Nikkah makeup Gujrat',
+    'keratin treatment Gujrat',
+    'hydra facial Gujrat',
+    'mehendi artist Gujrat',
+  ],
+  alternates: { canonical: '/' },
+  icons: {
+    icon: [
+      { url: '/favicon.ico', sizes: 'any' },
+      { url: '/favicon-32x32.png', sizes: '32x32', type: 'image/png' },
+      { url: '/favicon-16x16.png', sizes: '16x16', type: 'image/png' },
+    ],
+    apple: [{ url: '/apple-touch-icon.png', sizes: '180x180', type: 'image/png' }],
+  },
+  manifest: '/manifest.json',
   openGraph: {
-    title: 'Moksha by Adeela — River Garden, Gujrat',
-    description: 'Luxury bridal studio, booking portal, live token tracker & beauty shop.',
-    images: ['/assets/hero_poster.jpg'],
+    type: 'website',
+    locale: 'en_PK',
+    url: SITE_URL,
+    siteName: 'Moksha by Adeela',
+    title: 'Moksha by Adeela — Luxury Bridal & Beauty Salon in Gujrat',
+    description:
+      'Bridal & party makeup, hair styling, skin aesthetics, nails, and organic mehendi in River Garden, Gujrat. Book online & track your live token.',
+    images: [{ url: '/og-image.jpg', width: 1200, height: 630, alt: 'Moksha by Adeela — Gujrat' }],
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'Moksha by Adeela — Luxury Salon in Gujrat',
+    description: 'Bridal makeup, hair, aesthetics, nails & live token tracking in River Garden, Gujrat.',
+    images: ['/og-image.jpg'],
+  },
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: { index: true, follow: true, 'max-image-preview': 'large' },
   },
 };
 

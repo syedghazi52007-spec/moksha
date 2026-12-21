@@ -40,7 +40,6 @@ export default function HeroPortal({ onBookNow }: HeroPortalProps) {
         embedRef.current.style.transform = `translate3d(0, ${(-p * 72).toFixed(1)}px, 0)`;
       }
 
-      // GPU-only scale + scrim opacity (NO slow CSS filter on live video!)
       if (videoWrapRef.current) {
         videoWrapRef.current.style.transform = `scale(${(1 + p * 0.08).toFixed(3)})`;
       }
@@ -48,7 +47,6 @@ export default function HeroPortal({ onBookNow }: HeroPortalProps) {
         dimRef.current.style.opacity = (p * 0.58).toFixed(3);
       }
 
-      // Smooth center bronze-espresso curtain reveal using translate3d (60fps GPU-composited)
       const openP = clamp((p - 0.14) / 0.8);
       const eased = openP * openP * (3 - 2 * openP);
       const slidePct = (1 - eased) * 100;
@@ -125,7 +123,6 @@ export default function HeroPortal({ onBookNow }: HeroPortalProps) {
           </video>
         </div>
 
-        {/* GPU-composited dim scrim instead of video filter */}
         <div
           ref={dimRef}
           className="pointer-events-none absolute inset-0 z-[2] bg-[#090704] opacity-0 will-change-[opacity]"
@@ -178,39 +175,69 @@ export default function HeroPortal({ onBookNow }: HeroPortalProps) {
           </div>
         </div>
 
-        {/* Matching Dark Espresso-Bronze Split Curtain (GPU translate3d, 60fps!) */}
+        {/* Left & Right Salon-Backed Espresso-Gold Split Curtains */}
         <div
           ref={leftDoorRef}
-          className="pointer-events-none absolute inset-y-0 left-0 z-[5] w-1/2 will-change-transform"
+          className="pointer-events-none absolute inset-y-0 left-0 z-[5] w-1/2 overflow-hidden will-change-transform"
           style={{
-            background: 'linear-gradient(125deg, #0D0906 0%, #1E160E 65%, #2C2014 100%)',
+            background: '#120D09',
             transform: 'translate3d(-100%, 0, 0)',
           }}
-        />
+        >
+          <img
+            src="/assets/salon_interior.jpg"
+            alt=""
+            aria-hidden="true"
+            className="h-full w-[200%] max-w-none object-cover opacity-35"
+          />
+          <div
+            className="absolute inset-0"
+            style={{
+              background:
+                'linear-gradient(125deg, rgba(13,9,6,0.88) 0%, rgba(28,20,13,0.78) 65%, rgba(44,32,20,0.85) 100%)',
+            }}
+          />
+        </div>
+
         <div
           ref={rightDoorRef}
-          className="pointer-events-none absolute inset-y-0 right-0 z-[5] w-1/2 will-change-transform"
+          className="pointer-events-none absolute inset-y-0 right-0 z-[5] w-1/2 overflow-hidden will-change-transform"
           style={{
-            background: 'linear-gradient(235deg, #0D0906 0%, #1E160E 65%, #2C2014 100%)',
+            background: '#120D09',
             transform: 'translate3d(100%, 0, 0)',
           }}
-        />
+        >
+          <img
+            src="/assets/salon_interior.jpg"
+            alt=""
+            aria-hidden="true"
+            className="h-full w-[200%] max-w-none -translate-x-1/2 object-cover opacity-35"
+          />
+          <div
+            className="absolute inset-0"
+            style={{
+              background:
+                'linear-gradient(235deg, rgba(13,9,6,0.88) 0%, rgba(28,20,13,0.78) 65%, rgba(44,32,20,0.85) 100%)',
+            }}
+          />
+        </div>
 
-        {/* Curtain Content — Warm Gold on Rich Espresso */}
+        {/* Curtain Content — Warm Antique Gold & Crisp Ivory */}
         <div
           ref={portalInnerRef}
           className="pointer-events-none absolute inset-0 z-[6] flex items-center justify-center px-6 opacity-0 will-change-transform"
+          style={{ textShadow: '0 8px 30px rgba(0,0,0,0.65)' }}
         >
-          <div className="max-w-[680px] text-center">
-            <div className="inline-block rounded-full border border-[#CFA660]/45 bg-[#2A1F14]/70 px-4 py-1 text-[0.68rem] font-semibold uppercase tracking-[0.26em] text-[#EBD39A]">
+          <div className="max-w-[700px] text-center">
+            <div className="inline-block rounded-full border border-[#EBD39A]/50 bg-[#1A130C]/75 px-4 py-1 text-[0.68rem] font-semibold uppercase tracking-[0.26em] text-[#EBD39A]">
               Signature Menu
             </div>
-            <h2 className="mt-4 font-serif text-[clamp(2.4rem,5.2vw,4.4rem)] font-normal leading-[1.04] text-[#FFF6E5]">
+            <h2 className="mt-4 font-serif text-[clamp(2.4rem,5.2vw,4.5rem)] font-normal leading-[1.04] text-[#FAF5EB]">
               Crafted Around
               <br />
               <span className="text-[#EBD39A]">Unhurried Luxury</span>
             </h2>
-            <p className="mx-auto mt-4 max-w-[490px] text-[0.96rem] leading-relaxed text-[#E7D8BF]/80">
+            <p className="mx-auto mt-4 max-w-[500px] text-[0.98rem] leading-relaxed text-[#EFE3CC]/90">
               Explore our signature hair, bridal makeup, skin aesthetics, nails, and organic mehendi menu.
             </p>
           </div>

@@ -33,7 +33,6 @@ export default function MokshaHomeClient({
   const [cartOpen, setCartOpen] = useState(false);
   const [cart, setCart] = useState<CartItem[]>([]);
 
-  // Live-hydrate catalog from Cloudflare Pages Function + D1
   useEffect(() => {
     fetch('/api/catalog')
       .then((r) => (r.ok ? r.json() : null))
@@ -93,14 +92,15 @@ export default function MokshaHomeClient({
 
       <HeroPortal onBookNow={() => setFormOpen(true)} />
 
+      {/* 3-Color Luxury Palette: Antique Champagne Gold (#EBD39A) + Espresso (#120D09) + Warm White (#FAF5EB) */}
       <ScrollShelf
         id="services"
         kicker="Signature Menu"
         title="Signature Services"
         note="Swipe, scroll, or use arrows to browse every treatment at your own pace."
         hint="Browse Services"
-        bgClass="bg-gradient-to-b from-[#17110C] via-[#120D09] to-[#0A0806]"
-        variant="dark"
+        bgClass="bg-gradient-to-b from-[#F5EBD4] via-[#EBD8AE] to-[#E2C890]"
+        variant="warm"
         services={services}
         selectedServiceIds={selectedServiceIds}
         onToggleService={toggleService}
@@ -126,7 +126,7 @@ export default function MokshaHomeClient({
         title="Beauty Products"
         note="Curated hair, skin, and nail essentials to keep your glow lasting longer."
         hint="Browse Products"
-        bgClass="bg-gradient-to-b from-[#EFE4D3] to-[#DFCEB5]"
+        bgClass="bg-gradient-to-b from-[#F8F1E2] to-[#EBD8AE]"
         variant="warm"
         products={products}
         onAddProduct={handleAddProduct}

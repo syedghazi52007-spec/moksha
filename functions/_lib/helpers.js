@@ -110,3 +110,13 @@ export function fallbackServiceImg(category) {
     default: return '/assets/salon_interior.jpg';
   }
 }
+
+export async function getAdminPasswordFromDB(env) {
+  if (env?.DB) {
+    try {
+      const row = await env.DB.prepare("SELECT value FROM settings WHERE key = 'admin_password_override'").first();
+      if (row?.value) return String(row.value).trim();
+    } catch {}
+  }
+  return getAdminSecret(env);
+}

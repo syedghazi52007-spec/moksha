@@ -30,7 +30,7 @@ CREATE TABLE IF NOT EXISTS holidays (
 
 CREATE TABLE IF NOT EXISTS services (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
-  category TEXT NOT NULL CHECK (category IN ('Hair','Makeup','Aesthetics','Nails','Mehendi')),
+  category TEXT NOT NULL ,
   name TEXT NOT NULL,
   description TEXT DEFAULT '',
   price_pkr INTEGER NOT NULL,
