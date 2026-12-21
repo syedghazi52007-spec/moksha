@@ -614,10 +614,22 @@ export default function ControlDashboard() {
                           <tr key={b.id} className="border-t border-[#efe7d8] first:border-t-0">
                             <td className="p-2.5 font-mono font-semibold text-[#7D5B2B]">{b.token_code}</td>
                             <td className="p-2.5">
-                              <div className="font-medium">{b.client_name}</div>
+                              <div className="flex flex-wrap items-center gap-1.5 font-medium">
+                                <span>{b.client_name}</span>
+                                {(b.package_id || (b.notes || '').startsWith('PACKAGE:')) && (
+                                  <span className="rounded-full bg-[#18120C] px-2 py-0.5 text-[0.62rem] font-semibold uppercase tracking-[0.12em] text-[#EBD39A]">
+                                    Package
+                                  </span>
+                                )}
+                              </div>
                               <a href={waLink(`Hi ${b.client_name}, regarding your Moksha token ${b.token_code}`, b.client_phone)} target="_blank" rel="noreferrer" className="text-xs text-[#7D5B2B] underline">
                                 {b.client_phone}
                               </a>
+                              {b.notes && (
+                                <div className="mt-1 max-w-[380px] text-[0.74rem] leading-snug text-slate-600">
+                                  {b.notes}
+                                </div>
+                              )}
                             </td>
                             <td className="p-2.5 font-semibold">{formatPKR(b.total_pkr)}</td>
                             <td className="p-2.5">

@@ -2,11 +2,13 @@
 
 import { useEffect, useState } from 'react';
 import { formatPKR, getTodayPKT } from '@/lib/format';
-import type { ServiceItem } from '@/lib/types';
+import type { BridalPackage, ServiceItem } from '@/lib/types';
 
 interface BookingBuilderProps {
   services: ServiceItem[];
   selectedIds: number[];
+  selectedPackage: BridalPackage | null;
+  onClearPackage: () => void;
   formOpen: boolean;
   onToggle: (id: number) => void;
   onTokenCreated: (token: string) => void;
@@ -17,6 +19,8 @@ const CATEGORIES = ['All', 'Hair', 'Makeup', 'Aesthetics', 'Nails', 'Mehendi'];
 export default function BookingBuilder({
   services,
   selectedIds,
+  selectedPackage,
+  onClearPackage,
   formOpen,
   onToggle,
   onTokenCreated,
@@ -60,8 +64,8 @@ export default function BookingBuilder({
       setErr('Please enter your name and WhatsApp phone number.');
       return;
     }
-    if (!picked.length) {
-      setErr('Please select at least 1 service above.');
+    if (!selectedPackage && !picked.length) {
+      setErr('Please select a package or at least 1 service above.');
       return;
     }
     if (!consentAccepted) {
@@ -83,7 +87,8 @@ export default function BookingBuilder({
           client_phone: phone,
           booking_date: date,
           preferred_artist: artist,
-          service_ids: selectedIds,
+          package_id: selectedPackage ? selectedPackage.id : null,
+          service_ids: selectedPackage ? [] : selectedIds,
         }),
       });
       const data = await res.json();
@@ -191,7 +196,52 @@ export default function BookingBuilder({
           </div>
 
           <div className="mt-4">
-            {picked.length ? (
+            {selectedPackage ? (
+              <div className="overflow-hidden rounded-2xl border-2 border-[#CFA660] bg-gradient-to-br from-[#FFFBF2] to-[#F5E8CE] p-4 shadow-sm">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <div className="mb-1 inline-flex items-center gap-2">
+                      <span className="rounded-full bg-[#18120C] px-2.5 py-0.5 text-[0.65rem] font-semibold uppercase tracking-[0.14em] text-[#EBD39A]">
+                        Package Booking
+                      </span>
+                      <span className="text-[0.74rem] font-medium text-[#7D5B2B]">
+                        {selectedPackage.days_count} Day{selectedPackage.days_count > 1 ? 's' : ''} · Book {selectedPackage.min_lead_days}d ahead
+                      </span>
+                    </div>
+                    <h3 className="font-serif text-[1.55rem] leading-tight text-[#16100B]">
+                      {selectedPackage.name}
+                    </h3>
+                  </div>
+                  <div className="text-right">
+                    <div className="text-[0.66rem] uppercase tracking-[0.14em] text-[#7D5B2B]">Package Total</div>
+                    <strong className="font-serif text-[1.5rem] text-[#16100B]">
+                      {formatPKR(selectedPackage.base_price_pkr)}
+                    </strong>
+                  </div>
+                </div>
+                <div className="mt-3 space-y-1 border-t border-[#C7A15E]/35 pt-2.5 text-[0.82rem] text-[#4B3826]">
+                  {selectedPackage.summary
+                    .split(/\s*·\s*/)
+                    .map((line) => line.trim())
+                    .filter(Boolean)
+                    .map((line, i) => (
+                      <div key={i} className="flex items-start gap-2">
+                        <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#A98443]" />
+                        <span>{line}</span>
+                      </div>
+                    ))}
+                </div>
+                <div className="mt-3 flex justify-end">
+                  <button
+                    type="button"
+                    onClick={onClearPackage}
+                    className="rounded-full border border-[#8c2d23]/30 bg-white px-3 py-1 text-[0.72rem] font-medium text-[#8c2d23] hover:bg-[#fdf2f0]"
+                  >
+                    Remove Package
+                  </button>
+                </div>
+              </div>
+            ) : picked.length ? (
               <div className="overflow-hidden rounded-2xl border border-gold-dark/25 bg-[#FBF6EC]">
                 <button
                   type="button"
@@ -274,7 +324,7 @@ export default function BookingBuilder({
             )}
           </div>
 
-          {(picked.length > 0 || formOpen) && (
+          {(Boolean(selectedPackage) || picked.length > 0 || formOpen) && (
             <div className="mt-5 border-t border-dashed border-ink/15 pt-5">
               <div className="mb-3.5 grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>

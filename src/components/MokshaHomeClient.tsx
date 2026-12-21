@@ -31,6 +31,7 @@ export default function MokshaHomeClient({
   const [products, setProducts] = useState<ProductItem[]>(initialProducts);
   const [packages, setPackages] = useState<BridalPackage[]>(initialPackages);
   const [selectedServiceIds, setSelectedServiceIds] = useState<number[]>([]);
+  const [selectedPackage, setSelectedPackage] = useState<BridalPackage | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [lastToken, setLastToken] = useState<string | undefined>(undefined);
   const [cartOpen, setCartOpen] = useState(false);
@@ -64,15 +65,15 @@ export default function MokshaHomeClient({
   }, []);
 
   function toggleService(id: number) {
+    setSelectedPackage(null);
     setSelectedServiceIds((prev) =>
       prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
     );
   }
 
   function handleSelectPackage(pkg: BridalPackage) {
-    if (pkg.included_service_ids?.length) {
-      setSelectedServiceIds(pkg.included_service_ids);
-    }
+    setSelectedPackage(pkg);
+    setSelectedServiceIds([]);
     setFormOpen(true);
     document.getElementById('builder')?.scrollIntoView({ behavior: 'smooth' });
   }
@@ -132,6 +133,8 @@ export default function MokshaHomeClient({
       <BookingBuilder
         services={services}
         selectedIds={selectedServiceIds}
+        selectedPackage={selectedPackage}
+        onClearPackage={() => setSelectedPackage(null)}
         formOpen={formOpen}
         onToggle={toggleService}
         onTokenCreated={(token) => setLastToken(token)}
