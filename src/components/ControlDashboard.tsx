@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { formatDateDMY, formatPKR, getTodayPKT, waLink } from '@/lib/format';
+import { formatDateDMY, formatDateTimeDMY, formatPKR, getTodayPKT, waLink } from '@/lib/format';
 import type { BookingRecord, BookingStatus, BridalPackage, ProductItem, ServiceItem } from '@/lib/types';
 
 type Tab = 'overview' | 'schedule' | 'queue' | 'orders' | 'packages' | 'staff' | 'gallery' | 'categories' | 'services' | 'products' | 'settings';
@@ -1044,7 +1044,7 @@ export default function ControlDashboard() {
                         <th className="p-2.5">Action</th>
                         <th className="p-2.5">Detail</th>
                         <th className="p-2.5">IP</th>
-                        <th className="p-2.5">Time (UTC)</th>
+                        <th className="p-2.5">Date &amp; Time (DD-MM-YYYY)</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -1053,7 +1053,7 @@ export default function ControlDashboard() {
                           <td className="p-2.5 font-mono font-semibold text-[#7D5B2B]">{l.action}</td>
                           <td className="p-2.5">{l.detail}</td>
                           <td className="p-2.5 font-mono text-slate-500">{l.ip || '—'}</td>
-                          <td className="p-2.5 text-slate-500">{l.created_at}</td>
+                          <td className="p-2.5 text-slate-500">{formatDateTimeDMY(l.created_at)}</td>
                         </tr>
                       )) : (
                         <tr><td colSpan={4} className="p-4 text-center text-slate-500">No security events logged yet.</td></tr>
@@ -1099,6 +1099,7 @@ export default function ControlDashboard() {
                     onChange={(e) => setScheduleDate(e.target.value)}
                     className="rounded-lg border border-[#DDD8CE] bg-white px-3 py-1.5 text-[0.82rem] text-[#1C1915]"
                   />
+                  <span className="rounded-md border border-[#E5E1D8] bg-[#FAF9F6] px-2.5 py-1.5 font-mono text-[0.76rem] font-semibold text-[#3F3629]">{formatDateDMY(scheduleDate)}</span>
                 </div>
               </div>
 
@@ -1728,7 +1729,7 @@ export default function ControlDashboard() {
                         />
                       </label>
                       <label className="flex flex-col text-[0.68rem] font-semibold uppercase tracking-[0.08em] text-[#7A7164]">
-                        Booking Date
+                        Booking Date ({formatDateDMY(wiDate)})
                         <input
                           type="date"
                           value={wiDate}

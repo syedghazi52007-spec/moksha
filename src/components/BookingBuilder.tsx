@@ -596,7 +596,7 @@ export default function BookingBuilder({
                       </div>
                       <div>
                         <label className="mb-1 block text-[0.72rem] font-semibold uppercase tracking-[0.1em] text-muted">
-                          Preferred Date
+                          Preferred Date · <span className="font-mono text-ink">{formatDateDMY(date)}</span>
                         </label>
                         <input
                           type="date"

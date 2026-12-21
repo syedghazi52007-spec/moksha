@@ -2,6 +2,13 @@ import { formatDateDMY, formatPKR, getTodayPKT, isAuthed, json, normalizePKPhone
 
 const TIME_RE = /^(\d{1,2}):(\d{2})$/;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+function isValidCalendarDate(dateStr) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return false;
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
+}
+
 
 function toMinutes(hhmm) {
   const m = String(hhmm || '').trim().match(TIME_RE);
@@ -45,7 +52,7 @@ export async function onRequestPost({ request, env }) {
     const rawPhone = String(body.client_phone || '').trim();
     const client_phone = rawPhone ? normalizePKPhone(rawPhone) : 'walkin';
     const booking_date = String(body.booking_date || getTodayPKT()).trim();
-    if (!DATE_RE.test(booking_date)) return json({ error: 'Valid booking date (YYYY-MM-DD) is required.' }, 400);
+    if (!isValidCalendarDate(booking_date)) return json({ error: 'Valid booking date (YYYY-MM-DD) is required.' }, 400);
 
     const source = body.source === 'vip' ? 'vip' : 'walkin';
     const allowedStatuses = ['pending', 'confirmed', 'waiting', 'in_chair'];

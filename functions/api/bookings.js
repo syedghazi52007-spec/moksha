@@ -1,6 +1,13 @@
 import { formatDateDMY, formatPKR, getTodayPKT, isTuesdayPKT, json, normalizePKPhone, SEED_BOOKINGS, SEED_PACKAGES, SEED_SERVICES, waLink } from '../_lib/helpers.js';
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+function isValidCalendarDate(dateStr) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return false;
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
+}
+
 
 function daysBetweenPKT(fromDate, toDate) {
   const a = new Date(`${fromDate}T00:00:00+05:00`).getTime();
@@ -27,7 +34,7 @@ export async function onRequestPost({ request, env }) {
       new Set((Array.isArray(body.service_ids) ? body.service_ids : []).map(Number).filter(Number.isFinite))
     );
 
-    if (!client_name || client_phone.length < 10 || !DATE_RE.test(booking_date)) {
+    if (!client_name || client_phone.length < 10 || !isValidCalendarDate(booking_date)) {
       return json({ error: 'Name, valid WhatsApp phone, and valid date are required.' }, 400);
     }
 
