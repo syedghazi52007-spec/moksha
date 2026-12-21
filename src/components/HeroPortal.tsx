@@ -148,67 +148,60 @@ export default function HeroPortal({ onBookNow }: HeroPortalProps) {
         {/* ================= HERO FOREGROUND (MOBILE STACK + DESKTOP OVERLAY) ================= */}
         <div
           ref={embedRef}
-          className="absolute inset-0 z-[4] flex flex-col items-center justify-between pt-[64px] pb-5 text-center md:justify-end md:px-5 md:pt-0 md:pb-7 will-change-transform"
+          className="absolute inset-0 z-[4] flex flex-col items-center justify-center pt-[52px] pb-14 text-center md:justify-end md:px-5 md:pt-0 md:pb-7 will-change-transform"
         >
-          {/* Mobile-only warm champagne-gold & espresso ambient hero showcase (desktop untouched!) */}
+          {/* Mobile-only unified warm espresso + antique gold ambient canvas (desktop untouched!) */}
           <div
-            className="pointer-events-none absolute inset-0 -z-[1] md:hidden"
+            className="pointer-events-none absolute inset-0 -z-[2] md:hidden"
             style={{
               background:
-                'radial-gradient(ellipse 96% 58% at 50% 35%, rgba(207,166,96,0.28) 0%, rgba(138,99,44,0.16) 36%, rgba(28,19,11,0.92) 70%, #0A0806 100%)',
+                'radial-gradient(ellipse 110% 62% at 50% 34%, rgba(196,154,82,0.28) 0%, rgba(112,80,36,0.18) 38%, rgba(22,15,9,0.96) 72%, #0C0906 100%)',
             }}
           />
-          <div className="relative flex w-full flex-1 flex-col items-center justify-center px-3 pt-4 pb-2 md:hidden">
-            <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-[#EBD39A]/35 bg-[#231910]/75 px-3.5 py-1 text-[0.58rem] font-semibold uppercase tracking-[0.24em] text-[#EBD39A] shadow-[0_6px_18px_rgba(0,0,0,0.4)]">
-              <span className="h-1.5 w-1.5 rounded-full bg-[#EBD39A]" />
-              Luxury Bridal &amp; Beauty Studio
-            </div>
 
-            <div className="relative w-full max-w-[440px]">
-              {/* Soft warm gold halo behind video matched to golden sparkles */}
+          {/* Seamless borderless full-bleed embedded video (no box, no TV frame!) */}
+          <div className="relative -mb-4 flex w-full flex-col items-center md:hidden">
+            <div className="relative w-full overflow-hidden">
+              <video
+                autoPlay
+                muted
+                loop
+                playsInline
+                preload="metadata"
+                poster="/assets/hero_poster.jpg"
+                className="block h-auto w-full object-cover"
+                style={{
+                  maskImage:
+                    'radial-gradient(ellipse 92% 84% at 50% 48%, #000 54%, rgba(0,0,0,0.65) 74%, transparent 100%)',
+                  WebkitMaskImage:
+                    'radial-gradient(ellipse 92% 84% at 50% 48%, #000 54%, rgba(0,0,0,0.65) 74%, transparent 100%)',
+                }}
+              >
+                <source src="/assets/hero_1080p.mp4" type="video/mp4" />
+              </video>
+              {/* Unified color-matching warm gold coating over the video so it blends into the hero */}
               <div
-                className="pointer-events-none absolute -inset-3 -z-[1] rounded-3xl opacity-80 blur-2xl"
+                className="pointer-events-none absolute inset-0"
                 style={{
                   background:
-                    'radial-gradient(circle at 50% 50%, rgba(226,186,112,0.42) 0%, rgba(154,112,48,0.18) 52%, transparent 78%)',
+                    'linear-gradient(180deg, rgba(16,11,7,0.42) 0%, rgba(196,154,82,0.10) 42%, rgba(22,15,9,0.72) 86%, rgba(12,9,6,0.98) 100%)',
                 }}
               />
-              <div className="relative w-full overflow-hidden rounded-[22px] border border-[#EBD39A]/35 bg-[#120D08] shadow-[0_18px_48px_rgba(0,0,0,0.62),0_0_0_1px_rgba(235,211,154,0.15)]">
-                <video
-                  autoPlay
-                  muted
-                  loop
-                  playsInline
-                  preload="metadata"
-                  poster="/assets/hero_poster.jpg"
-                  className="block h-auto w-full object-contain"
-                >
-                  <source src="/assets/hero_1080p.mp4" type="video/mp4" />
-                </video>
-                {/* Gentle warm vignette melting video edges seamlessly into gold border */}
-                <div
-                  className="pointer-events-none absolute inset-x-0 bottom-0 h-10"
-                  style={{ background: 'linear-gradient(to top, rgba(20,14,9,0.72) 0%, transparent 100%)' }}
-                />
-              </div>
-            </div>
-
-            {/* Subtle luxury divider ornament connecting video to title */}
-            <div className="mt-4 flex items-center gap-3 opacity-90">
-              <span className="h-px w-12 bg-gradient-to-r from-transparent to-[#EBD39A]/70" />
-              <img
-                src="/favicon-96x96.png"
-                alt=""
-                aria-hidden="true"
-                className="h-6 w-6 rounded-full border border-[#EBD39A]/60 object-cover shadow-[0_0_12px_rgba(235,211,154,0.35)]"
-              />
-              <span className="h-px w-12 bg-gradient-to-l from-transparent to-[#EBD39A]/70" />
             </div>
           </div>
 
+          {/* Subtle ambient gold glow uniting video & text/buttons into one layer */}
+          <div
+            className="pointer-events-none absolute inset-x-0 bottom-0 top-[30%] -z-[1] md:hidden"
+            style={{
+              background:
+                'radial-gradient(ellipse 90% 55% at 50% 25%, rgba(207,166,96,0.16) 0%, rgba(18,12,8,0) 70%)',
+            }}
+          />
+
           {/* Text + Solid High-Contrast Action Buttons */}
           <div
-            className="w-full px-4 pb-1 pt-2 md:w-auto md:px-0 md:pb-0 md:pt-0"
+            className="relative z-[2] w-full px-4 pb-1 pt-0 md:w-auto md:px-0 md:pb-0 md:pt-0"
             style={{ textShadow: '0 4px 20px rgba(0,0,0,0.92), 0 1px 4px rgba(0,0,0,0.9)' }}
           >
             <div className="mb-1.5 text-[0.68rem] font-medium uppercase tracking-[0.28em] text-[#EBD39A] md:mb-2 md:text-[0.72rem]">
@@ -252,7 +245,7 @@ export default function HeroPortal({ onBookNow }: HeroPortalProps) {
               </a>
             </div>
 
-            <div className="mt-5 flex flex-col items-center gap-1 text-[0.6rem] uppercase tracking-[0.24em] text-[#EBD39A]/90 md:mt-5 md:text-[0.64rem]">
+            <div className="mt-3.5 flex flex-col items-center gap-1 text-[0.6rem] uppercase tracking-[0.24em] text-[#EBD39A]/90 md:mt-5 md:text-[0.64rem]">
               <span>Scroll to Explore</span>
               <span className="h-5 w-px bg-gradient-to-b from-[#CFA660] to-transparent animate-pulse md:h-6" />
             </div>
