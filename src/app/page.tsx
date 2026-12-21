@@ -1,21 +1,12 @@
 import MokshaHomeClient from '@/components/MokshaHomeClient';
-import { getPackages, getProducts, getServices } from '@/lib/db';
+import { SEED_PACKAGES, SEED_PRODUCTS, SEED_SERVICES } from '@/lib/seed';
 
-export const runtime = 'edge';
-export const dynamic = 'force-dynamic';
-
-export default async function HomePage() {
-  const [services, products, packages] = await Promise.all([
-    getServices(),
-    getProducts(),
-    getPackages(),
-  ]);
-
+export default function HomePage() {
   return (
     <MokshaHomeClient
-      services={services}
-      products={products}
-      packages={packages}
+      services={SEED_SERVICES}
+      products={SEED_PRODUCTS}
+      packages={SEED_PACKAGES}
     />
   );
 }

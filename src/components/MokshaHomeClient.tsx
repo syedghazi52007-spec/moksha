@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { BridalPackage, CartItem, ProductItem, ServiceItem } from '@/lib/types';
 import Navbar from './Navbar';
 import ScrollProgress from './ScrollProgress';
@@ -20,15 +20,30 @@ interface MokshaHomeClientProps {
 }
 
 export default function MokshaHomeClient({
-  services,
-  products,
-  packages,
+  services: initialServices,
+  products: initialProducts,
+  packages: initialPackages,
 }: MokshaHomeClientProps) {
+  const [services, setServices] = useState<ServiceItem[]>(initialServices);
+  const [products, setProducts] = useState<ProductItem[]>(initialProducts);
+  const [packages, setPackages] = useState<BridalPackage[]>(initialPackages);
   const [selectedServiceIds, setSelectedServiceIds] = useState<number[]>([]);
   const [formOpen, setFormOpen] = useState(false);
   const [lastToken, setLastToken] = useState<string | undefined>(undefined);
   const [cartOpen, setCartOpen] = useState(false);
   const [cart, setCart] = useState<CartItem[]>([]);
+
+  // Live-hydrate catalog from Cloudflare Pages Function + D1
+  useEffect(() => {
+    fetch('/api/catalog')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.services?.length) setServices(d.services);
+        if (d?.products?.length) setProducts(d.products);
+        if (d?.packages?.length) setPackages(d.packages);
+      })
+      .catch(() => {});
+  }, []);
 
   function toggleService(id: number) {
     setSelectedServiceIds((prev) =>

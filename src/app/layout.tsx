@@ -1,19 +1,6 @@
 import type { Metadata } from 'next';
-import { Cormorant_Garamond, Plus_Jakarta_Sans } from 'next/font/google';
 import SeoStructuredData from '@/components/SeoStructuredData';
 import './globals.css';
-
-const serif = Cormorant_Garamond({
-  subsets: ['latin'],
-  weight: ['400', '500', '600'],
-  variable: '--font-serif',
-});
-
-const sans = Plus_Jakarta_Sans({
-  subsets: ['latin'],
-  weight: ['300', '400', '500', '600'],
-  variable: '--font-sans',
-});
 
 export const metadata: Metadata = {
   title: 'Moksha by Adeela — River Garden, Gujrat',
@@ -28,8 +15,22 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${serif.variable} ${sans.variable}`}>
-      <body className="font-sans">
+    <html lang="en">
+      <head>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
+        <link
+          href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=Plus+Jakarta+Sans:wght@300;400;500;600&display=swap"
+          rel="stylesheet"
+        />
+      </head>
+      <body
+        className="font-sans"
+        style={{
+          ['--font-serif' as string]: "'Cormorant Garamond', Georgia, serif",
+          ['--font-sans' as string]: "'Plus Jakarta Sans', system-ui, sans-serif",
+        }}
+      >
         <SeoStructuredData />
         {children}
       </body>

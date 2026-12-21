@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /
+Disallow: /control
+Disallow: /api/control/
+
+Sitemap: https://moksha-by-adeela.pages.dev/sitemap.xml
