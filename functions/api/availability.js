@@ -171,5 +171,5 @@ export async function onRequestGet({ request, env }) {
     })),
     booked_pct: bookedPct,
     open_pct: 100 - bookedPct,
-  });
+  }, 200, { 'Cache-Control': 'public, max-age=5, stale-while-revalidate=5' });
 }

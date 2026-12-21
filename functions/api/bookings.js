@@ -1,4 +1,4 @@
-import { formatDateDMY, formatPKR, getTodayPKT, isTuesdayPKT, json, normalizePKPhone, SEED_BOOKINGS, SEED_PACKAGES, SEED_SERVICES, waLink } from '../_lib/helpers.js';
+import { bumpDataVersion, formatDateDMY, formatPKR, getTodayPKT, isTuesdayPKT, json, normalizePKPhone, SEED_BOOKINGS, SEED_PACKAGES, SEED_SERVICES, waLink } from '../_lib/helpers.js';
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 function isValidCalendarDate(dateStr) {
@@ -167,6 +167,7 @@ export async function onRequestPost({ request, env }) {
       token_code = `MK-${booking_date.replace(/-/g, '')}-${String(sameDayCount + 1).padStart(3, '0')}`;
     }
 
+    await bumpDataVersion(env);
     const origin = new URL(request.url).origin;
     const trackUrl = `${origin}/track?token=${encodeURIComponent(token_code)}`;
     const bulletLines = [];

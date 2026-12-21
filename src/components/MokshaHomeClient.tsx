@@ -15,6 +15,7 @@ import SelectedBookingTray from './SelectedBookingTray';
 import GallerySection, { type GalleryItem } from './GallerySection';
 import LocationReviewsSection, { type GoogleInfo } from './LocationReviewsSection';
 import Footer from './Footer';
+import LiveClosureNotice from './LiveClosureNotice';
 
 interface MokshaHomeClientProps {
   services: ServiceItem[];
@@ -106,6 +107,7 @@ export default function MokshaHomeClient({
 
   return (
     <main className="bg-[#0A0806]">
+      <LiveClosureNotice />
       <ScrollProgress />
       <Navbar
         cartCount={cartCount}

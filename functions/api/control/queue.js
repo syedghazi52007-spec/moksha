@@ -1,4 +1,4 @@
-import { formatDateDMY, formatPKR, getTodayPKT, isAuthed, json, normalizePKPhone, SEED_BOOKINGS, SEED_PACKAGES, SEED_SERVICES, waLink } from '../../_lib/helpers.js';
+import { bumpDataVersion, formatDateDMY, formatPKR, getTodayPKT, isAuthed, json, normalizePKPhone, SEED_BOOKINGS, SEED_PACKAGES, SEED_SERVICES, waLink } from '../../_lib/helpers.js';
 
 const TIME_RE = /^(\d{1,2}):(\d{2})$/;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -139,10 +139,19 @@ export async function onRequestPost({ request, env }) {
         });
         if (conflicts.length > 0) {
           if (resolveAction === 'unslot_conflicts') {
+            const bumpReason = String(body.bump_reason || '').trim().slice(0, 160);
             for (const c of conflicts) {
-              await env.DB.prepare(
-                `UPDATE bookings SET assigned_window_start = NULL, assigned_window_end = NULL, status = 'pending', updated_at = datetime('now') WHERE id = ?`
-              ).bind(Number(c.id)).run();
+              if (bumpReason) {
+                const cRow = await env.DB.prepare('SELECT notes FROM bookings WHERE id = ?').bind(Number(c.id)).first();
+                const nextNotes = cRow?.notes ? `${cRow.notes} | BUMPED: ${bumpReason}` : `BUMPED: ${bumpReason}`;
+                await env.DB.prepare(
+                  `UPDATE bookings SET assigned_window_start = NULL, assigned_window_end = NULL, status = 'pending', notes = ?, updated_at = datetime('now') WHERE id = ?`
+                ).bind(nextNotes, Number(c.id)).run();
+              } else {
+                await env.DB.prepare(
+                  `UPDATE bookings SET assigned_window_start = NULL, assigned_window_end = NULL, status = 'pending', updated_at = datetime('now') WHERE id = ?`
+                ).bind(Number(c.id)).run();
+              }
             }
           } else {
             return json({
@@ -245,7 +254,8 @@ export async function onRequestPatch({ request, env }) {
         await env.DB.prepare(
           `UPDATE bookings SET status = ?, assigned_window_start = NULL, assigned_window_end = NULL, updated_at = datetime('now') WHERE id = ?`
         ).bind(body.status || 'pending', id).run();
-        return json({ ok: true });
+        await bumpDataVersion(env);
+  return json({ ok: true });
       }
 
       const nextStatus = body.status || current.status;
@@ -270,10 +280,19 @@ export async function onRequestPatch({ request, env }) {
 
         if (conflicts.length > 0 && resolveAction !== 'force_overlap') {
           if (resolveAction === 'unslot_conflicts') {
+            const bumpReason = String(body.bump_reason || '').trim().slice(0, 160);
             for (const c of conflicts) {
-              await env.DB.prepare(
-                `UPDATE bookings SET assigned_window_start = NULL, assigned_window_end = NULL, status = 'pending', updated_at = datetime('now') WHERE id = ?`
-              ).bind(Number(c.id)).run();
+              if (bumpReason) {
+                const cRow = await env.DB.prepare('SELECT notes FROM bookings WHERE id = ?').bind(Number(c.id)).first();
+                const nextNotes = cRow?.notes ? `${cRow.notes} | BUMPED: ${bumpReason}` : `BUMPED: ${bumpReason}`;
+                await env.DB.prepare(
+                  `UPDATE bookings SET assigned_window_start = NULL, assigned_window_end = NULL, status = 'pending', notes = ?, updated_at = datetime('now') WHERE id = ?`
+                ).bind(nextNotes, Number(c.id)).run();
+              } else {
+                await env.DB.prepare(
+                  `UPDATE bookings SET assigned_window_start = NULL, assigned_window_end = NULL, status = 'pending', updated_at = datetime('now') WHERE id = ?`
+                ).bind(Number(c.id)).run();
+              }
             }
           } else {
             return json({
@@ -297,25 +316,29 @@ export async function onRequestPatch({ request, env }) {
       return json({ error: String(e?.message || 'Could not update booking.') }, 500);
     }
   }
+  await bumpDataVersion(env);
   return json({ ok: true });
 }
 
 export async function onRequestDelete({ request, env }) {
   if (!(await isAuthed(request, env))) return json({ error: 'Unauthorized' }, 401);
   const url = new URL(request.url);
-  if (!env?.DB) return json({ ok: true, deleted: 0 });
+  if (!env?.DB) await bumpDataVersion(env);
+      return json({ ok: true, deleted: 0 });
   try {
     if (url.searchParams.get('cleanup') === 'expired') {
       const cutoff = cutoffDatePKT(3);
       const res = await env.DB.prepare(
         'DELETE FROM bookings WHERE booking_date < ?'
       ).bind(cutoff).run();
+      await bumpDataVersion(env);
       return json({ ok: true, deleted: res?.meta?.changes ?? 0, cutoff });
     }
     const id = Number(url.searchParams.get('id'));
     if (!Number.isFinite(id) || id <= 0) return json({ error: 'Invalid booking id.' }, 400);
     await env.DB.prepare('DELETE FROM bookings WHERE id = ?').bind(id).run();
-    return json({ ok: true });
+    await bumpDataVersion(env);
+  return json({ ok: true });
   } catch (e) {
     return json({ error: String(e?.message || 'Delete failed.') }, 500);
   }

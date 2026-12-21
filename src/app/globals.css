@@ -166,3 +166,18 @@ button, a.btn-gold, a.btn-dark {
 button:active:not(:disabled), a.btn-gold:active, a.btn-dark:active {
   transform: scale(0.96);
 }
+
+/* v25 Live Closure Marquee Banner */
+@keyframes mokshaMarquee {
+  0% { transform: translateX(0%); }
+  100% { transform: translateX(-33.333%); }
+}
+
+.moksha-marquee {
+  width: max-content;
+  animation: mokshaMarquee 24s linear infinite;
+}
+
+.moksha-marquee:hover {
+  animation-play-state: paused;
+}

@@ -84,9 +84,11 @@ export default function BookingBuilder({
     }, 10000);
     const onFocus = () => fetchAvail();
     window.addEventListener('focus', onFocus);
+    window.addEventListener('moksha:state-updated', onFocus);
     return () => {
       clearInterval(id);
       window.removeEventListener('focus', onFocus);
+      window.removeEventListener('moksha:state-updated', onFocus);
     };
   }, [date]);
 

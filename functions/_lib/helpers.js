@@ -194,3 +194,12 @@ export function formatDateDMY(dateStr) {
   if (m) return `${m[3]}-${m[2]}-${m[1]}`;
   return s;
 }
+
+export async function bumpDataVersion(env) {
+  if (!env?.DB) return;
+  try {
+    await env.DB.prepare(
+      "INSERT INTO settings (key, value, updated_at) VALUES ('data_version', ?, datetime('now')) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = datetime('now')"
+    ).bind(String(Date.now())).run();
+  } catch {}
+}

@@ -382,6 +382,15 @@ export default function ControlDashboard() {
   const [wiSubmitting, setWiSubmitting] = useState(false);
   const [wiError, setWiError] = useState('');
   const [wiConflicts, setWiConflicts] = useState<{ id: number; token_code: string; client_name: string; assigned_window_start: string; assigned_window_end: string }[]>([]);
+  const [closures, setClosures] = useState<{ id?: number; date: string; reason: string }[]>([]);
+  const [affectedBookings, setAffectedBookings] = useState<(BookingRecord & { is_multi_day_bridal?: boolean })[]>([]);
+  const [closeFrom, setCloseFrom] = useState(() => getTodayPKT());
+  const [closeTo, setCloseTo] = useState(() => getTodayPKT());
+  const [closeReason, setCloseReason] = useState('Urgent studio maintenance & sanitization');
+  const [closeBanner, setCloseBanner] = useState('');
+  const [sentWaIds, setSentWaIds] = useState<Record<number, boolean>>({});
+  const [reschedTargets, setReschedTargets] = useState<Record<number, string>>({});
+  const [bumpTemplate, setBumpTemplate] = useState('Due to urgent chair/equipment sanitization, we need to reschedule your time slot slightly to keep our quality & hygiene standards.');
   const [staffList, setStaffList] = useState<{ name: string; role: string; active: boolean }[]>([
     { name: 'Adeela', role: 'Lead Bridal Artist', active: true },
     { name: 'Sana', role: 'Hair & Keratin', active: true },
@@ -465,6 +474,7 @@ export default function ControlDashboard() {
         assigned_window_end: resolveAction === 'clear_slot' ? null : (end || null),
         clear_slot: resolveAction === 'clear_slot',
         resolve_action: resolveAction === 'unslot_conflicts' ? 'unslot_conflicts' : undefined,
+        bump_reason: resolveAction === 'unslot_conflicts' ? bumpTemplate : undefined,
       }),
     });
     const data = await res.json().catch(() => ({}));
@@ -490,20 +500,146 @@ export default function ControlDashboard() {
     }
   }
 
+  const pollQueueOnly = useCallback(async () => {
+    try {
+      const qRes = await fetch('/api/control/queue', { cache: 'no-store' });
+      if (!qRes.ok) return;
+      const nextBookings: BookingRecord[] = (await qRes.json()).bookings || [];
+      if (seenIdsRef.current) {
+        const fresh = nextBookings.filter((b) => !seenIdsRef.current!.has(b.id) && b.status === 'pending');
+        if (fresh.length > 0) {
+          setNewAlert(`${fresh.length} new booking request${fresh.length > 1 ? 's' : ''}: ${fresh.map((f) => f.token_code).join(', ')}`);
+        }
+      }
+      seenIdsRef.current = new Set(nextBookings.map((b) => b.id));
+      setBookings(nextBookings);
+      setLastSyncedAt(new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }));
+    } catch {}
+  }, []);
+
+  const loadClosures = useCallback(async () => {
+    try {
+      const res = await fetch('/api/control/closures', { cache: 'no-store' });
+      if (!res.ok) return;
+      const d = await res.json();
+      setClosures(d.closures || []);
+      setAffectedBookings(d.affected_bookings || []);
+      setCloseBanner(d.banner || '');
+    } catch {}
+  }, []);
+
   useEffect(() => {
     if (!authed) return;
+    loadClosures();
     const id = setInterval(() => {
       if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
-        loadAll();
+        pollQueueOnly();
       }
     }, 10000);
-    const onFocus = () => loadAll();
+    const onFocus = () => pollQueueOnly();
     window.addEventListener('focus', onFocus);
     return () => {
       clearInterval(id);
       window.removeEventListener('focus', onFocus);
     };
-  }, [authed, loadAll]);
+  }, [authed, pollQueueOnly, loadClosures]);
+
+  async function submitClosure() {
+    if (!closeFrom) return;
+    const res = await fetch('/api/control/closures', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        from_date: closeFrom,
+        to_date: closeTo || closeFrom,
+        reason: closeReason.trim() || 'Emergency studio closure',
+        banner_text: closeBanner.trim(),
+      }),
+    });
+    const d = await res.json().catch(() => ({}));
+    if (res.ok) {
+      flash(`Studio closed for ${(d.closed_dates || []).length} day(s). Live banner activated.`);
+      loadClosures();
+      pollQueueOnly();
+    } else {
+      flash(d?.error || 'Could not save closure.');
+    }
+  }
+
+  async function reopenDate(date: string) {
+    const res = await fetch(`/api/control/closures?date=${encodeURIComponent(date)}`, { method: 'DELETE' });
+    if (res.ok) {
+      flash(`Re-opened ${formatDateDMY(date)}. Live site updated.`);
+      loadClosures();
+    }
+  }
+
+  async function rescheduleAffectedBooking(b: BookingRecord) {
+    const newDate = reschedTargets[b.id];
+    if (!newDate) { flash('Pick a target open date first.'); return; }
+    const res = await fetch('/api/control/closures', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'reschedule_booking',
+        id: b.id,
+        new_date: newDate,
+        reason: closeReason.trim() || 'Studio closure',
+      }),
+    });
+    const d = await res.json().catch(() => ({}));
+    if (res.ok) {
+      flash(`${b.token_code} moved to ${formatDateDMY(newDate)} (original token kept).`);
+      loadClosures();
+      pollQueueOnly();
+    } else {
+      flash(d?.error || 'Could not reschedule.');
+    }
+  }
+
+  function buildClosureWaUrl(b: BookingRecord, targetDate?: string) {
+    const origin = typeof window !== 'undefined' ? window.location.origin : 'https://mokshabyaddela.pages.dev';
+    const trackUrl = `${origin}/track?token=${encodeURIComponent(b.token_code)}`;
+    const lines = [
+      `Assalam o Alaikum *${b.client_name}*,`,
+      '',
+      `Important update regarding your *Moksha by Adeela* booking:`,
+      `*TOKEN:* ${b.token_code}`,
+      `*Original Date:* ${formatDateDMY(b.booking_date)}`,
+      targetDate ? `*Proposed New Date:* ${formatDateDMY(targetDate)}` : '',
+      '',
+      closeReason.trim() || 'Due to an urgent studio closure, we need to reschedule your appointment.',
+      '',
+      targetDate
+        ? 'Please reply YES to confirm this new date or share your preferred date & time.'
+        : 'Please reply with your preferred alternate date and our team will reserve a priority slot for you.',
+      '',
+      `*Track Status:*`,
+      trackUrl,
+    ].filter((l, i, a) => !(l === '' && a[i - 1] === ''));
+    return waLink(lines.join('\n'), b.client_phone);
+  }
+
+  function buildBumpApologyWaUrl(c: { token_code: string; client_name: string; assigned_window_start: string; assigned_window_end: string }, bookingDate: string) {
+    const origin = typeof window !== 'undefined' ? window.location.origin : 'https://mokshabyaddela.pages.dev';
+    const trackUrl = `${origin}/track?token=${encodeURIComponent(c.token_code)}`;
+    const lines = [
+      `Assalam o Alaikum *${c.client_name}*,`,
+      '',
+      `We sincerely apologize regarding your *Moksha by Adeela* appointment:`,
+      `*TOKEN:* ${c.token_code}`,
+      `*Date:* ${formatDateDMY(bookingDate)}`,
+      `*Previous Slot:* ${fmtHHMM12(c.assigned_window_start)} – ${fmtHHMM12(c.assigned_window_end)}`,
+      '',
+      bumpTemplate,
+      '',
+      'Please reply with a time window that works best for you so we can give you priority seating.',
+      '',
+      `*Track Status:*`,
+      trackUrl,
+    ];
+    return waLink(lines.join('\n'), '');
+  }
 
   async function saveStaffAndHours(nextStaff = staffList) {
     const res = await fetch('/api/control/settings', {
@@ -1576,17 +1712,54 @@ export default function ControlDashboard() {
                                 </li>
                               ))}
                             </ul>
-                            <div className="mt-2.5 flex flex-wrap gap-2">
-                              <button
-                                type="button"
-                                onClick={() => saveBookingDetails(b, 'unslot_conflicts')}
-                                className="rounded-lg bg-[#7D3232] px-3 py-1.5 text-[0.72rem] font-semibold text-white hover:bg-[#662626]"
-                              >
-                                Move Other to Unslotted &amp; Assign Here
-                              </button>
-                              <span className="self-center text-[0.7rem] text-[#7D3232]/80">
-                                or pick a free window below
-                              </span>
+                            <div className="mt-2.5 space-y-2">
+                              <div className="flex flex-wrap gap-1">
+                                {[
+                                  ['Equipment', 'Due to urgent chair/equipment sanitization, we need to reschedule your time slot slightly to keep our quality & hygiene standards.'],
+                                  ['Artist Emergency', 'Due to an unavoidable personal emergency with your assigned artist, we need to adjust your appointment slot.'],
+                                  ['Bridal Delay', 'To ensure full quality for an earlier bridal session, our schedule shifted slightly. We apologize for the inconvenience.'],
+                                  ['Priority Move', 'We sincerely apologize for the schedule change and are offering you priority booking for your preferred alternate window.'],
+                                ].map(([lbl, txt]) => (
+                                  <button
+                                    key={lbl}
+                                    type="button"
+                                    onClick={() => setBumpTemplate(txt)}
+                                    className={`rounded-full border px-2 py-0.5 text-[0.66rem] font-medium ${bumpTemplate === txt ? 'border-[#7D3232] bg-[#7D3232] text-white' : 'border-[#E5CACA] bg-white text-[#7D3232]'}`}
+                                  >
+                                    {lbl}
+                                  </button>
+                                ))}
+                              </div>
+                              <textarea
+                                rows={2}
+                                value={bumpTemplate}
+                                onChange={(e) => setBumpTemplate(e.target.value)}
+                                className="w-full rounded-lg border border-[#E5CACA] bg-white px-2.5 py-1.5 text-[0.72rem] text-[#3F3629]"
+                                placeholder="Write custom apology message..."
+                              />
+                              <div className="flex flex-wrap items-center gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => saveBookingDetails(b, 'unslot_conflicts')}
+                                  className="rounded-lg bg-[#7D3232] px-3 py-1.5 text-[0.72rem] font-semibold text-white hover:bg-[#662626]"
+                                >
+                                  Bump Other &amp; Assign Here
+                                </button>
+                                <a
+                                  href={(() => {
+                                    const fullC = bookings.find((x) => x.id === activeConflicts[0].id);
+                                    return waLink(
+                                      `Assalam o Alaikum *${activeConflicts[0].client_name}*,\n\nRegarding *TOKEN ${activeConflicts[0].token_code}* (${formatDateDMY(b.booking_date)}, ${fmtHHMM12(activeConflicts[0].assigned_window_start)} – ${fmtHHMM12(activeConflicts[0].assigned_window_end)}):\n\n${bumpTemplate}\n\nPlease reply with a new time that suits you best.`,
+                                      fullC?.client_phone || ''
+                                    );
+                                  })()}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="rounded-lg border border-[#C7D9CA] bg-[#F2F7F3] px-3 py-1.5 text-[0.72rem] font-semibold text-[#2F5E39]"
+                                >
+                                  Send Apology WA
+                                </a>
+                              </div>
                             </div>
                           </div>
                         );
@@ -2046,6 +2219,171 @@ export default function ControlDashboard() {
                     </div>
                   )}
                 </div>
+              </div>
+
+              <div className="rounded-xl border border-[#E5CACA] bg-[#FFFDFB] p-4 space-y-4">
+                <div>
+                  <div className="text-[0.74rem] font-semibold uppercase tracking-[0.12em] text-[#7D3232]">
+                    Emergency Closure &amp; Live Notice Banner
+                  </div>
+                  <p className="mt-0.5 text-[0.76rem] text-[#6B6356]">
+                    Closing dates instantly blocks new online bookings and activates a live marquee headline banner + popup on the customer site.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <label className="flex flex-col text-[0.68rem] font-semibold uppercase tracking-[0.08em] text-[#7A7164]">
+                    From Date ({formatDateDMY(closeFrom)})
+                    <input
+                      type="date"
+                      min={todayPKT}
+                      value={closeFrom}
+                      onChange={(e) => { setCloseFrom(e.target.value); if (e.target.value > closeTo) setCloseTo(e.target.value); }}
+                      className="mt-1 rounded-lg border border-[#DDD8CE] bg-white px-3 py-2 text-[0.84rem] text-[#1C1915]"
+                    />
+                  </label>
+                  <label className="flex flex-col text-[0.68rem] font-semibold uppercase tracking-[0.08em] text-[#7A7164]">
+                    To Date ({formatDateDMY(closeTo)})
+                    <input
+                      type="date"
+                      min={closeFrom}
+                      value={closeTo}
+                      onChange={(e) => setCloseTo(e.target.value)}
+                      className="mt-1 rounded-lg border border-[#DDD8CE] bg-white px-3 py-2 text-[0.84rem] text-[#1C1915]"
+                    />
+                  </label>
+                </div>
+
+                <div className="flex flex-wrap gap-1.5">
+                  {[
+                    'Urgent studio maintenance & sanitization',
+                    'Family emergency — studio temporarily closed',
+                    'Power / technical maintenance',
+                    'Public holiday / special event closure',
+                  ].map((tpl) => (
+                    <button
+                      key={tpl}
+                      type="button"
+                      onClick={() => setCloseReason(tpl)}
+                      className={`rounded-full border px-2.5 py-1 text-[0.7rem] font-medium ${closeReason === tpl ? 'border-[#18120C] bg-[#18120C] text-[#F1DDB0]' : 'border-[#DDD8CE] bg-white text-[#4A443B]'}`}
+                    >
+                      {tpl}
+                    </button>
+                  ))}
+                </div>
+
+                <input
+                  value={closeReason}
+                  onChange={(e) => setCloseReason(e.target.value)}
+                  placeholder="Reason shown in popup & WhatsApp messages..."
+                  className="w-full rounded-lg border border-[#DDD8CE] bg-white px-3 py-2 text-[0.82rem]"
+                />
+                <input
+                  value={closeBanner}
+                  onChange={(e) => setCloseBanner(e.target.value)}
+                  placeholder="Optional custom top headline banner (auto-generated if blank)"
+                  className="w-full rounded-lg border border-[#DDD8CE] bg-white px-3 py-2 text-[0.82rem]"
+                />
+
+                <button
+                  type="button"
+                  onClick={submitClosure}
+                  className="rounded-lg bg-[#7D3232] px-4 py-2 text-[0.78rem] font-semibold text-white hover:bg-[#662626]"
+                >
+                  Close Dates &amp; Publish Live Banner
+                </button>
+
+                {closures.length > 0 && (
+                  <div className="space-y-2 border-t border-[#EDE9E1] pt-3">
+                    <div className="text-[0.68rem] font-semibold uppercase tracking-[0.1em] text-[#7A7164]">
+                      Active Closed Dates ({closures.length})
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {closures.map((c) => (
+                        <div key={c.date} className="inline-flex items-center gap-2 rounded-lg border border-[#E5CACA] bg-[#FAF2F2] px-3 py-1.5 text-[0.74rem] text-[#7D3232]">
+                          <strong>{formatDateDMY(c.date)}</strong>
+                          <span className="max-w-[180px] truncate">{c.reason}</span>
+                          <button
+                            type="button"
+                            onClick={() => reopenDate(c.date)}
+                            className="rounded bg-white px-2 py-0.5 text-[0.68rem] font-semibold text-[#2F5E39] border border-[#C7D9CA]"
+                          >
+                            Re-Open
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {affectedBookings.length > 0 && (
+                  <div className="space-y-2.5 border-t border-[#EDE9E1] pt-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="text-[0.72rem] font-semibold uppercase tracking-[0.1em] text-[#7D3232]">
+                        Affected Bookings — WhatsApp Send Queue ({affectedBookings.length})
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const nums = Array.from(new Set(affectedBookings.map((b) => b.client_phone).filter((p) => p && p !== 'walkin'))).join(', ');
+                          navigator.clipboard?.writeText(nums).catch(() => {});
+                          flash('Copied all affected phone numbers for WhatsApp Broadcast List.');
+                        }}
+                        className="rounded-lg border border-[#DDD8CE] bg-white px-3 py-1 text-[0.72rem] font-semibold text-[#18120C]"
+                      >
+                        Copy All Numbers
+                      </button>
+                    </div>
+                    <div className="space-y-2">
+                      {affectedBookings.map((b, i) => (
+                        <div key={b.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#EDE9E1] bg-white p-3 text-[0.78rem]">
+                          <div>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="font-mono font-semibold text-[#18120C]">#{i + 1} · {b.token_code}</span>
+                              <span className="font-medium">{b.client_name}</span>
+                              <span className="text-[#7D3232]">{formatDateDMY(b.booking_date)}</span>
+                              {b.is_multi_day_bridal && (
+                                <span className="rounded bg-[#18120C] px-1.5 py-0.5 text-[0.6rem] font-semibold uppercase text-[#F1DDB0]">
+                                  Bridal / Multi-Day
+                                </span>
+                              )}
+                              {sentWaIds[b.id] && (
+                                <span className="rounded-full border border-[#C7D9CA] bg-[#F2F7F3] px-2 py-0.5 text-[0.64rem] font-semibold text-[#2F5E39]">
+                                  Sent ✓
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <input
+                              type="date"
+                              min={todayPKT}
+                              value={reschedTargets[b.id] || ''}
+                              onChange={(e) => setReschedTargets((prev) => ({ ...prev, [b.id]: e.target.value }))}
+                              className="rounded border border-[#DDD8CE] px-2 py-1 text-[0.72rem]"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => rescheduleAffectedBooking(b)}
+                              className="rounded border border-[#18120C] bg-[#18120C] px-2.5 py-1 text-[0.7rem] font-semibold text-[#F1DDB0]"
+                            >
+                              Move (Keep Token)
+                            </button>
+                            <a
+                              href={buildClosureWaUrl(b, reschedTargets[b.id])}
+                              target="_blank"
+                              rel="noreferrer"
+                              onClick={() => setSentWaIds((prev) => ({ ...prev, [b.id]: true }))}
+                              className="rounded border border-[#C7D9CA] bg-[#F2F7F3] px-2.5 py-1 text-[0.7rem] font-semibold text-[#2F5E39]"
+                            >
+                              Send WA #{i + 1}
+                            </a>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
           )}
