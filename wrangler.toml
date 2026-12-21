@@ -7,4 +7,4 @@ pages_build_output_dir = "out"
 [[d1_databases]]
 binding = "DB"
 database_name = "moksha-db"
-database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+database_id = "d7a1e779-b19d-4973-a680-701715ff1e00"
