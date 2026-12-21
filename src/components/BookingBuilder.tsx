@@ -31,6 +31,7 @@ export default function BookingBuilder({
   const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState<{ token: string; waUrl: string } | null>(null);
   const [err, setErr] = useState('');
+  const [summaryOpen, setSummaryOpen] = useState(true);
 
   useEffect(() => {
     fetch(`/api/availability?date=${encodeURIComponent(date)}`)
@@ -184,19 +185,87 @@ export default function BookingBuilder({
             )}
           </div>
 
-          <div className="mt-3.5 text-[0.88rem] text-muted">
+          <div className="mt-4">
             {picked.length ? (
-              <>
-                <strong>{picked.length} selected</strong>{' '}
-                {discount > 0 && (
-                  <span className="font-semibold text-[#22542b]">
-                    · 10% off (-{formatPKR(discount)})
-                  </span>
-                )}{' '}
-                · Total: <strong className="text-ink">{formatPKR(total)}</strong>
-              </>
+              <div className="overflow-hidden rounded-2xl border border-gold-dark/25 bg-[#FBF6EC]">
+                <button
+                  type="button"
+                  onClick={() => setSummaryOpen((v) => !v)}
+                  className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition hover:bg-[#F5ECD9]"
+                >
+                  <div className="flex flex-wrap items-center gap-2 text-[0.88rem]">
+                    <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-obsidian text-[0.72rem] font-bold text-gold">
+                      {picked.length}
+                    </span>
+                    <strong className="text-ink">
+                      Selected Package ({picked.length} {picked.length === 1 ? 'service' : 'services'})
+                    </strong>
+                    {discount > 0 && (
+                      <span className="rounded-full bg-[#22542b] px-2 py-0.5 text-[0.66rem] font-semibold text-white">
+                        10% OFF (-{formatPKR(discount)})
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2.5">
+                    <strong className="text-[0.94rem] text-ink">{formatPKR(total)}</strong>
+                    <span className="text-[0.74rem] font-medium text-gold-dark">
+                      {summaryOpen ? 'Hide ▴' : 'View Bill ▾'}
+                    </span>
+                  </div>
+                </button>
+
+                {summaryOpen && (
+                  <div className="border-t border-ink/10 bg-white/80 px-4 py-2.5">
+                    <div className="divide-y divide-ink/5">
+                      {picked.map((s) => (
+                        <div key={s.id} className="flex items-center justify-between gap-3 py-2 text-[0.84rem]">
+                          <div className="min-w-0">
+                            <span className="font-medium text-ink">{s.name}</span>
+                            <span className="ml-2 text-[0.72rem] text-muted">
+                              {s.category} · {s.duration_min} min
+                            </span>
+                          </div>
+                          <div className="flex shrink-0 items-center gap-2.5">
+                            <span className="font-semibold text-ink">{formatPKR(s.price_pkr)}</span>
+                            <button
+                              type="button"
+                              onClick={() => onToggle(s.id)}
+                              aria-label={`Remove ${s.name}`}
+                              className="flex h-6 w-6 items-center justify-center rounded-full border border-ink/15 text-[0.82rem] text-muted transition hover:border-[#8c2d23] hover:text-[#8c2d23]"
+                            >
+                              ×
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                    <div className="mt-2 space-y-1 border-t border-dashed border-ink/15 pt-2 text-[0.8rem] text-muted">
+                      <div className="flex justify-between">
+                        <span>Subtotal</span>
+                        <span>{formatPKR(subtotal)}</span>
+                      </div>
+                      {discount > 0 ? (
+                        <div className="flex justify-between font-semibold text-[#22542b]">
+                          <span>10% Bundle Discount</span>
+                          <span>-{formatPKR(discount)}</span>
+                        </div>
+                      ) : (
+                        <div className="text-[0.74rem] text-gold-dark">
+                          Add {3 - picked.length} more {3 - picked.length === 1 ? 'service' : 'services'} to unlock 10% off automatically.
+                        </div>
+                      )}
+                      <div className="flex justify-between pt-1 text-[0.9rem] font-semibold text-ink">
+                        <span>Total</span>
+                        <span>{formatPKR(total)}</span>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
             ) : (
-              'Pick 3+ services to unlock 10% off automatically.'
+              <div className="text-[0.86rem] text-muted">
+                Pick 3+ services to unlock 10% off automatically.
+              </div>
             )}
           </div>
 

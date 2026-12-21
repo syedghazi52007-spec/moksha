@@ -11,6 +11,7 @@ import BridalPackages from './BridalPackages';
 import BookingBuilder from './BookingBuilder';
 import TokenTrackerSection from './TokenTrackerSection';
 import CartDrawer from './CartDrawer';
+import SelectedBookingTray from './SelectedBookingTray';
 import GallerySection, { type GalleryItem } from './GallerySection';
 import LocationReviewsSection, { type GoogleInfo } from './LocationReviewsSection';
 import Footer from './Footer';
@@ -155,6 +156,14 @@ export default function MokshaHomeClient({
       <LocationReviewsSection google={google} />
 
       <Footer />
+
+      <SelectedBookingTray
+        services={services}
+        selectedIds={selectedServiceIds}
+        onRemove={toggleService}
+        onClearAll={() => setSelectedServiceIds([])}
+        onBookNow={() => setFormOpen(true)}
+      />
 
       <CartDrawer
         open={cartOpen}

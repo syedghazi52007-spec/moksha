@@ -65,6 +65,17 @@ export function waLink(msg, phone = WHATSAPP) {
   return `https://wa.me/${phone}?text=${encodeURIComponent(msg)}`;
 }
 
+function timingSafeEqualStr(a, b) {
+  const strA = String(a || '');
+  const strB = String(b || '');
+  if (strA.length !== strB.length) return false;
+  let diff = 0;
+  for (let i = 0; i < strA.length; i++) {
+    diff |= strA.charCodeAt(i) ^ strB.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
 async function hmacSign(payload, secret) {
   const enc = new TextEncoder();
   const key = await crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
@@ -97,7 +108,7 @@ export async function isAuthed(request, env) {
   const exp = Number(parts[1]);
   if (!Number.isFinite(exp) || Date.now() > exp) return false;
   const expected = await hmacSign(`${parts[0]}.${parts[1]}`, env?.SESSION_SECRET || getAdminSecret(env));
-  return parts[2] === expected;
+  return timingSafeEqualStr(parts[2], expected);
 }
 
 export function fallbackServiceImg(category) {
