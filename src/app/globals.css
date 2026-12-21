@@ -201,3 +201,76 @@ button:active:not(:disabled), a.btn-gold:active, a.btn-dark:active {
 .moksha-marquee:hover {
   animation-play-state: paused;
 }
+
+
+/* =====================================================================
+   v35 Optional Dark Luxury Theme for Below-Hero Sections
+   Default is ALWAYS Light/White; toggled via Navbar Sun/Moon button.
+   ===================================================================== */
+html[data-theme='dark'] body {
+  background-color: #0E0B08 !important;
+  color: #F5EFE4 !important;
+}
+
+html[data-theme='dark'] #packages,
+html[data-theme='dark'] #services,
+html[data-theme='dark'] #products,
+html[data-theme='dark'] #builder,
+html[data-theme='dark'] #tracker,
+html[data-theme='dark'] #location,
+html[data-theme='dark'] #reviews,
+html[data-theme='dark'] #about {
+  background: linear-gradient(180deg, #120E0A 0%, #19130D 52%, #110D09 100%) !important;
+  color: #F5EFE4 !important;
+}
+
+html[data-theme='dark'] #packages h2,
+html[data-theme='dark'] #services h2,
+html[data-theme='dark'] #products h2,
+html[data-theme='dark'] #builder h2,
+html[data-theme='dark'] #tracker h2,
+html[data-theme='dark'] #location h2,
+html[data-theme='dark'] #packages h3,
+html[data-theme='dark'] #services h3,
+html[data-theme='dark'] #products h3 {
+  color: #FFF7E8 !important;
+}
+
+html[data-theme='dark'] #packages p,
+html[data-theme='dark'] #services p,
+html[data-theme='dark'] #products p,
+html[data-theme='dark'] #builder p,
+html[data-theme='dark'] #tracker p,
+html[data-theme='dark'] #location p {
+  color: #DDD0BC !important;
+}
+
+html[data-theme='dark'] .spot-card-warm {
+  background: linear-gradient(170deg, #211A13 0%, #15100B 100%) !important;
+  border-color: rgba(207, 166, 96, 0.28) !important;
+  color: #F6EFE2 !important;
+}
+html[data-theme='dark'] .spot-card-warm strong {
+  color: #EBD39A !important;
+}
+html[data-theme='dark'] .spot-card-warm span,
+html[data-theme='dark'] .spot-card-warm small {
+  color: #D8C6AB !important;
+}
+
+html[data-theme='dark'] #packages article,
+html[data-theme='dark'] #builder > div > div,
+html[data-theme='dark'] #tracker > div > div,
+html[data-theme='dark'] #location > div > div {
+  background-color: #1A140E !important;
+  border-color: rgba(207, 166, 96, 0.24) !important;
+  color: #F5EFE4 !important;
+}
+
+html[data-theme='dark'] input,
+html[data-theme='dark'] textarea,
+html[data-theme='dark'] select {
+  background-color: #120D09 !important;
+  border-color: rgba(207, 166, 96, 0.35) !important;
+  color: #FAF4E8 !important;
+}

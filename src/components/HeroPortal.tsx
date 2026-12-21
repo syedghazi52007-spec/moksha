@@ -124,7 +124,7 @@ export default function HeroPortal({ onBookNow }: HeroPortalProps) {
             preload="metadata"
             poster="/assets/hero_poster.jpg"
             className="h-full w-full object-cover"
-            style={{ objectPosition: 'center 14%' }}
+            style={{ objectPosition: 'center 14%', filter: 'brightness(1.08) contrast(1.03)' }}
           >
             <source src="/assets/hero_1080p.mp4" type="video/mp4" />
           </video>
@@ -148,7 +148,7 @@ export default function HeroPortal({ onBookNow }: HeroPortalProps) {
         {/* ================= HERO FOREGROUND (MOBILE STACK + DESKTOP OVERLAY) ================= */}
         <div
           ref={embedRef}
-          className="absolute inset-0 z-[4] flex flex-col items-center justify-center pt-[68px] pb-6 text-center md:justify-end md:px-5 md:pt-0 md:pb-7 will-change-transform"
+          className="absolute inset-0 z-[4] flex flex-col items-center justify-center pt-[66px] pb-8 text-center md:justify-end md:px-5 md:pt-0 md:pb-7 will-change-transform"
         >
           {/* Mobile-only warm, slightly brightened ambient backdrop (desktop untouched!) */}
           <div
@@ -178,11 +178,11 @@ export default function HeroPortal({ onBookNow }: HeroPortalProps) {
                 poster="/assets/hero_poster.jpg"
                 className="block h-auto w-full object-contain mix-blend-screen"
                 style={{
-                  filter: 'contrast(1.12) brightness(1.18) saturate(1.10)',
+                  filter: 'contrast(1.14) brightness(1.20) saturate(1.10)',
                   maskImage:
-                    'linear-gradient(180deg, transparent 0%, #000 16%, #000 84%, transparent 100%)',
+                    'radial-gradient(ellipse 84% 78% at 50% 48%, #000 48%, rgba(0,0,0,0.62) 70%, transparent 98%)',
                   WebkitMaskImage:
-                    'linear-gradient(180deg, transparent 0%, #000 16%, #000 84%, transparent 100%)',
+                    'radial-gradient(ellipse 84% 78% at 50% 48%, #000 48%, rgba(0,0,0,0.62) 70%, transparent 98%)',
                 }}
               >
                 <source src="/assets/hero_1080p.mp4" type="video/mp4" />
@@ -190,7 +190,7 @@ export default function HeroPortal({ onBookNow }: HeroPortalProps) {
             </div>
 
             {/* Clean lotus divider safely BELOW the video (zero overlap!) */}
-            <div className="mt-3 mb-2 flex items-center gap-3 opacity-90">
+            <div className="mt-5 mb-3 flex items-center gap-3 opacity-90">
               <span className="h-px w-10 bg-gradient-to-r from-transparent to-[#EBD39A]/65" />
               <img
                 src="/favicon-96x96.png"
