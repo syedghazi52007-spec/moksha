@@ -162,9 +162,34 @@ export async function onRequestPost({ request, env }) {
 
     const origin = new URL(request.url).origin;
     const trackUrl = `${origin}/track?token=${encodeURIComponent(token_code)}`;
-    const whatsapp_url = waLink(
-      `Assalam o Alaikum Moksha by Adeela!\n*TOKEN: ${token_code}*\nName: ${client_name}\nDate: ${booking_date}\nArtist: ${preferred_artist}\n${notes}\nTotal: ${formatPKR(total_pkr)}${discount_pkr ? ' (10% custom services bundle off applied)' : ''}\n\nTrack Status: ${trackUrl}`
-    );
+    const bulletLines = [];
+    for (const pkg of pickedPkgs) {
+      bulletLines.push(`• *${pkg.name}* (${pkg.days_count}d Package)`);
+      const dayParts = String(pkg.summary || '').split('·').map((s) => s.trim()).filter(Boolean);
+      for (const dp of dayParts) bulletLines.push(`  - ${dp}`);
+    }
+    for (const svc of pickedSvcs) {
+      bulletLines.push(`• ${svc.name}`);
+    }
+    const waLines = [
+      'Assalam o Alaikum *Moksha by Adeela*!',
+      'I have submitted a booking request:',
+      '',
+      `*TOKEN:* ${token_code}`,
+      `*Name:* ${client_name}`,
+      `*Date:* ${booking_date}`,
+      `*Artist:* ${preferred_artist}`,
+      preferred_slot && preferred_slot !== 'No Preference' ? `*Preferred Slot:* ${preferred_slot}` : '',
+      '',
+      '*Booked Items:*',
+      ...bulletLines,
+      '',
+      `*Total:* ${formatPKR(total_pkr)}${discount_pkr ? ' (10% custom bundle off)' : ''}`,
+      '',
+      '*Track Live Status:*',
+      trackUrl,
+    ].filter((l, i, a) => !(l === '' && a[i - 1] === ''));
+    const whatsapp_url = waLink(waLines.join('\n'));
 
     return json({
       booking: {

@@ -12,6 +12,7 @@ export default function TokenTrackerSection({ externalToken }: TokenTrackerSecti
   const [data, setData] = useState<TrackResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [searched, setSearched] = useState(false);
+  const [recentTokens, setRecentTokens] = useState<{ token: string; date?: string; savedAt: number }[]>([]);
 
   const check = useCallback(async (code: string) => {
     const clean = code.trim().toUpperCase();
@@ -26,6 +27,24 @@ export default function TokenTrackerSection({ externalToken }: TokenTrackerSecti
       setData({ found: false });
     } finally {
       setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        const raw = localStorage.getItem('moksha_recent_tokens');
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          const sevenDays = 7 * 24 * 60 * 60 * 1000;
+          const now = Date.now();
+          const valid = Array.isArray(parsed)
+            ? parsed.filter((t) => t && t.token && now - Number(t.savedAt || 0) < sevenDays).slice(0, 5)
+            : [];
+          localStorage.setItem('moksha_recent_tokens', JSON.stringify(valid));
+          setRecentTokens(valid);
+        }
+      } catch {}
     }
   }, []);
 
@@ -82,6 +101,26 @@ export default function TokenTrackerSection({ externalToken }: TokenTrackerSecti
                 {loading ? 'Checking…' : 'Check Status'}
               </button>
             </div>
+            {recentTokens.length > 0 && (
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <span className="text-[0.68rem] uppercase tracking-[0.12em] text-[#EBD39A]/80">
+                  Saved on this device:
+                </span>
+                {recentTokens.map((rt) => (
+                  <button
+                    key={rt.token}
+                    type="button"
+                    onClick={() => {
+                      setInput(rt.token);
+                      check(rt.token);
+                    }}
+                    className="rounded-full border border-[#CFA660]/40 bg-[#1B140E] px-3 py-1 font-mono text-[0.72rem] text-[#F1DDB0] hover:border-[#EBD39A] hover:bg-[#2A1F15]"
+                  >
+                    {rt.token}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
           <div className="rounded-[18px] border border-[#CFA660]/25 bg-[#0E0A07] p-6">

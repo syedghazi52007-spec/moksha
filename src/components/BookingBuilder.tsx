@@ -53,6 +53,21 @@ export default function BookingBuilder({
   const [modalOpen, setModalOpen] = useState(false);
   const [slotPickerOpen, setSlotPickerOpen] = useState(false);
   const [preferredSlot, setPreferredSlot] = useState('No Preference');
+  const [staffList, setStaffList] = useState<{ name: string; role: string; active: boolean }[]>([
+    { name: 'Adeela', role: 'Lead Bridal Artist', active: true },
+    { name: 'Sana', role: 'Hair & Keratin', active: true },
+    { name: 'Hira', role: 'Aesthetics & Nails', active: true },
+  ]);
+  const [copiedToken, setCopiedToken] = useState(false);
+
+  useEffect(() => {
+    fetch('/api/catalog')
+      .then((r) => r.json())
+      .then((d) => {
+        if (Array.isArray(d?.staff) && d.staff.length) setStaffList(d.staff);
+      })
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     fetch(`/api/availability?date=${encodeURIComponent(date)}`)
@@ -120,8 +135,20 @@ export default function BookingBuilder({
       if (!res.ok) {
         setErr(data.error || 'Could not submit booking.');
       } else {
-        setResult({ token: data.booking.token_code, waUrl: data.whatsapp_url });
-        onTokenCreated(data.booking.token_code);
+        const tok = data.booking.token_code;
+        setCopiedToken(false);
+        try {
+          const raw = localStorage.getItem('moksha_recent_tokens');
+          const prev = raw ? JSON.parse(raw) : [];
+          const sevenDays = 7 * 24 * 60 * 60 * 1000;
+          const now = Date.now();
+          const cleaned = (Array.isArray(prev) ? prev : [])
+            .filter((t) => t && t.token && t.token !== tok && now - Number(t.savedAt || 0) < sevenDays);
+          cleaned.unshift({ token: tok, date, savedAt: now });
+          localStorage.setItem('moksha_recent_tokens', JSON.stringify(cleaned.slice(0, 5)));
+        } catch {}
+        setResult({ token: tok, waUrl: data.whatsapp_url });
+        onTokenCreated(tok);
       }
     } catch {
       setErr('Network error. Please try again.');
@@ -446,7 +473,7 @@ export default function BookingBuilder({
               onClick={() => setModalOpen(false)}
             >
               <div
-                className="max-h-[92vh] w-full max-w-[580px] overflow-y-auto rounded-t-[26px] border border-gold/30 bg-[#FFFDF9] p-5 shadow-2xl sm:rounded-[24px] sm:p-7"
+                className="moksha-pop max-h-[92vh] w-full max-w-[580px] overflow-y-auto rounded-t-[26px] border border-gold/30 bg-[#FFFDF9] p-5 shadow-2xl sm:rounded-[24px] sm:p-7"
                 onClick={(e) => e.stopPropagation()}
               >
                 <div className="mb-4 flex items-start justify-between gap-3 border-b border-ink/10 pb-3.5">
@@ -469,16 +496,38 @@ export default function BookingBuilder({
                 </div>
 
                 {result ? (
-                  <div className="rounded-2xl bg-obsidian p-6 text-center text-white">
-                    <div className="text-[0.68rem] uppercase tracking-[0.2em] text-[#EBD39A]">
-                      Booking Request Received
+                  <div className="moksha-pop rounded-2xl border border-[#CFA660]/35 bg-obsidian p-6 text-center text-white shadow-xl">
+                    <div className="moksha-check mx-auto flex h-14 w-14 items-center justify-center rounded-full border border-[#EBD39A]/60 bg-[#EBD39A]/15 text-[1.6rem] text-[#F1DDB0]">
+                      ✓
                     </div>
-                    <div className="mt-2 font-serif text-[2rem] tracking-[0.06em] text-[#F1DDB0]">
-                      {result.token}
+                    <div className="mt-3 text-[0.68rem] font-semibold uppercase tracking-[0.22em] text-[#EBD39A]">
+                      Request Received
                     </div>
-                    <p className="mx-auto mt-2 max-w-[380px] text-[0.82rem] leading-relaxed text-[#E4D4BA]/85">
-                      Our receptionist will review your request for <strong>{date}</strong>, allot your confirmed time slot, and message you on WhatsApp.
+                    <p className="mx-auto mt-1.5 max-w-[380px] text-[0.84rem] leading-relaxed text-[#F2E6D2]/90">
+                      Soon you&apos;ll get an update on WhatsApp confirming your appointment and exact time slot for <strong>{date}</strong>.
                     </p>
+                    <div className="mx-auto mt-4 flex max-w-[340px] items-center justify-between gap-2 rounded-xl border border-[#CFA660]/40 bg-[#1B140E] px-4 py-3">
+                      <div className="text-left">
+                        <div className="text-[0.6rem] uppercase tracking-[0.16em] text-[#EBD39A]/80">Your Token</div>
+                        <div className="font-mono text-[1.15rem] font-bold tracking-[0.06em] text-[#F1DDB0]">
+                          {result.token}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          navigator.clipboard?.writeText(result.token).catch(() => {});
+                          setCopiedToken(true);
+                          setTimeout(() => setCopiedToken(false), 2000);
+                        }}
+                        className="rounded-lg border border-[#CFA660]/50 bg-[#2A1F15] px-3 py-1.5 text-[0.72rem] font-semibold text-[#F1DDB0] hover:bg-[#3A2B1D]"
+                      >
+                        {copiedToken ? 'Copied ✓' : 'Copy'}
+                      </button>
+                    </div>
+                    <div className="mt-2 text-[0.72rem] text-[#E4D4BA]/70">
+                      Saved on this device for 7 days · {pickedPkgs.length + pickedSvcs.length} item(s) · {formatPKR(total)}
+                    </div>
                     <div className="mt-5 flex flex-wrap justify-center gap-2.5">
                       <a
                         href={result.waUrl}
@@ -486,7 +535,7 @@ export default function BookingBuilder({
                         rel="noreferrer"
                         className="btn-gold px-5 py-2.5 text-[0.74rem]"
                       >
-                        Open WhatsApp
+                        Send Details on WhatsApp
                       </a>
                       <a
                         href={`/track?token=${encodeURIComponent(result.token)}`}
@@ -555,10 +604,17 @@ export default function BookingBuilder({
                           onChange={(e) => setArtist(e.target.value)}
                           className="w-full rounded-xl border border-ink/15 bg-white px-3.5 py-2.5 text-[0.9rem] outline-none focus:border-gold"
                         >
-                          <option>Any Senior Artist</option>
-                          <option>Adeela (Lead)</option>
-                          <option>Sana (Hair &amp; Keratin)</option>
-                          <option>Hira (Aesthetics &amp; Nails)</option>
+                          <option value="Any Senior Artist">Any Senior Artist</option>
+                          {staffList
+                            .filter((s) => s.active !== false && s.name?.trim())
+                            .map((s) => {
+                              const label = s.role ? `${s.name} (${s.role})` : s.name;
+                              return (
+                                <option key={label} value={label}>
+                                  {label}
+                                </option>
+                              );
+                            })}
                         </select>
                       </div>
                     </div>

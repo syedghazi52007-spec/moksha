@@ -64,5 +64,29 @@ export async function onRequestGet({ env }) {
       }
     } catch {}
   }
-  return json({ services, products, packages, owner, gallery, google });
+  let staff = [
+    { name: 'Adeela', role: 'Lead Bridal Artist', active: true },
+    { name: 'Sana', role: 'Hair & Keratin', active: true },
+    { name: 'Hira', role: 'Aesthetics & Nails', active: true },
+  ];
+  let hours = { open_time: '11:00', close_time: '19:30', closed_weekday: '2' };
+  if (env?.DB) {
+    try {
+      const shRes = await env.DB.prepare(
+        "SELECT key, value FROM settings WHERE key IN ('staff_list','open_time','close_time','closed_weekday')"
+      ).all();
+      for (const r of shRes.results || []) {
+        if (r.key === 'staff_list' && r.value) {
+          try {
+            const parsed = JSON.parse(r.value);
+            if (Array.isArray(parsed)) staff = parsed;
+          } catch {}
+        }
+        if (r.key === 'open_time' && r.value) hours.open_time = r.value;
+        if (r.key === 'close_time' && r.value) hours.close_time = r.value;
+        if (r.key === 'closed_weekday' && r.value !== '') hours.closed_weekday = String(r.value);
+      }
+    } catch {}
+  }
+  return json({ services, products, packages, owner, gallery, google, staff, hours });
 }

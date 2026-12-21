@@ -1,11 +1,11 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { formatPKR, getTodayPKT, waLink } from '@/lib/format';
 import type { BookingRecord, BookingStatus, BridalPackage, ProductItem, ServiceItem } from '@/lib/types';
 
-type Tab = 'overview' | 'schedule' | 'queue' | 'orders' | 'packages' | 'gallery' | 'categories' | 'services' | 'products' | 'settings';
+type Tab = 'overview' | 'schedule' | 'queue' | 'orders' | 'packages' | 'staff' | 'gallery' | 'categories' | 'services' | 'products' | 'settings';
 
 interface OrderRecord {
   id: number;
@@ -228,7 +228,17 @@ export default function ControlDashboard() {
       fetch('/api/control/packages'),
       fetch('/api/control/gallery'),
     ]);
-    if (qRes.ok) setBookings((await qRes.json()).bookings || []);
+    if (qRes.ok) {
+      const nextBookings: BookingRecord[] = (await qRes.json()).bookings || [];
+      if (seenIdsRef.current) {
+        const fresh = nextBookings.filter((b) => !seenIdsRef.current!.has(b.id) && b.status === 'pending');
+        if (fresh.length > 0) {
+          setNewAlert(`${fresh.length} new booking request${fresh.length > 1 ? 's' : ''}: ${fresh.map((f) => f.token_code).join(', ')}`);
+        }
+      }
+      seenIdsRef.current = new Set(nextBookings.map((b) => b.id));
+      setBookings(nextBookings);
+    }
     if (oRes.ok) setOrders((await oRes.json()).orders || []);
     if (cRes.ok) {
       const c = await cRes.json();
@@ -251,6 +261,15 @@ export default function ControlDashboard() {
       if (st.google_review_url) setGReviewUrl(st.google_review_url);
       if (st.google_rating) setGRating(st.google_rating);
       if (st.google_review_count) setGCount(st.google_review_count);
+      if (st.open_time) setSalonOpenTime(st.open_time);
+      if (st.close_time) setSalonCloseTime(st.close_time);
+      if (st.closed_weekday !== undefined && st.closed_weekday !== '') setClosedWeekday(String(st.closed_weekday));
+      if (st.staff_list) {
+        try {
+          const parsed = JSON.parse(st.staff_list);
+          if (Array.isArray(parsed)) setStaffList(parsed);
+        } catch {}
+      }
     }
     if (pkRes?.ok) setPackages((await pkRes.json()).packages || []);
     if (glRes?.ok) setGallery((await glRes.json()).gallery || []);
@@ -344,6 +363,19 @@ export default function ControlDashboard() {
   const [activeBookingId, setActiveBookingId] = useState<number | null>(null);
   const [editingDetails, setEditingDetails] = useState(false);
   const [editStatusDraft, setEditStatusDraft] = useState<BookingStatus>('pending');
+  const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
+  const [staffList, setStaffList] = useState<{ name: string; role: string; active: boolean }[]>([
+    { name: 'Adeela', role: 'Lead Bridal Artist', active: true },
+    { name: 'Sana', role: 'Hair & Keratin', active: true },
+    { name: 'Hira', role: 'Aesthetics & Nails', active: true },
+  ]);
+  const [newStaffName, setNewStaffName] = useState('');
+  const [newStaffRole, setNewStaffRole] = useState('');
+  const [salonOpenTime, setSalonOpenTime] = useState('11:00');
+  const [salonCloseTime, setSalonCloseTime] = useState('19:30');
+  const [closedWeekday, setClosedWeekday] = useState('2');
+  const [newAlert, setNewAlert] = useState<string>('');
+  const seenIdsRef = useRef<Set<number> | null>(null);
 
   async function updateBookingStatus(id: number, status: BookingStatus) {
     await fetch('/api/control/queue', {
@@ -418,6 +450,88 @@ export default function ControlDashboard() {
     }
   }
 
+  useEffect(() => {
+    if (!authed) return;
+    const id = setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+        loadAll();
+      }
+    }, 30000);
+    return () => clearInterval(id);
+  }, [authed, loadAll]);
+
+  async function saveStaffAndHours(nextStaff = staffList) {
+    const res = await fetch('/api/control/settings', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        staff_list: JSON.stringify(nextStaff),
+        open_time: salonOpenTime,
+        close_time: salonCloseTime,
+        closed_weekday: closedWeekday,
+      }),
+    });
+    if (res.ok) {
+      flash('Staff & salon hours synced live.');
+      loadAll();
+    } else {
+      flash('Could not save staff & hours.');
+    }
+  }
+
+  async function deleteBooking(id: number) {
+    const res = await fetch(`/api/control/queue?id=${id}`, { method: 'DELETE' });
+    if (res.ok) {
+      setConfirmDeleteId(null);
+      setActiveBookingId(null);
+      flash('Booking removed.');
+      loadAll();
+    } else {
+      flash('Could not delete booking.');
+    }
+  }
+
+  async function cleanupOldBookings() {
+    const res = await fetch('/api/control/queue?cleanup=expired', { method: 'DELETE' });
+    if (res.ok) {
+      const data = await res.json();
+      flash(`Cleanup complete: ${data.deleted || 0} old booking(s) removed.`);
+      loadAll();
+    } else {
+      flash('Cleanup failed.');
+    }
+  }
+
+  function formatNotesAsBullets(notes?: string): string[] {
+    if (!notes) return [];
+    const out: string[] = [];
+    const parts = notes.split('|').map((s) => s.trim()).filter(Boolean);
+    for (const part of parts) {
+      if (part.startsWith('PACKAGE:') || part.startsWith('PACKAGES')) {
+        const cleaned = part.replace(/^PACKAGES?\s*(\(\d+\))?:\s*/, '');
+        for (const pkg of cleaned.split(';').map((s) => s.trim()).filter(Boolean)) {
+          const match = pkg.match(/^(.+?)\s*\((\d+d):\s*(.+)\)$/);
+          if (match) {
+            out.push(`• *${match[1]}* (${match[2]} Package)`);
+            for (const day of match[3].split('·').map((s) => s.trim()).filter(Boolean)) {
+              out.push(`  - ${day}`);
+            }
+          } else {
+            out.push(`• *${pkg}*`);
+          }
+        }
+      } else if (part.startsWith('SERVICES:')) {
+        const svcs = part.replace(/^SERVICES:\s*/, '').split(',').map((s) => s.trim()).filter(Boolean);
+        for (const s of svcs) out.push(`• ${s}`);
+      } else if (part.startsWith('PREF SLOT:')) {
+        out.push(`• _Client Preference:_ ${part.replace(/^PREF SLOT:\s*/, '')}`);
+      } else {
+        out.push(`• ${part}`);
+      }
+    }
+    return out;
+  }
+
   function buildReceptionistWaUrl(b: BookingRecord) {
     const start = slotDrafts[b.id]?.start ?? b.assigned_window_start ?? '';
     const end = slotDrafts[b.id]?.end ?? b.assigned_window_end ?? '';
@@ -425,20 +539,23 @@ export default function ControlDashboard() {
     const origin = typeof window !== 'undefined' ? window.location.origin : 'https://mokshabyaddela.pages.dev';
     const trackUrl = `${origin}/track?token=${encodeURIComponent(b.token_code)}`;
     const statusLabel = b.status === 'pending' && start && end ? 'CONFIRMED' : b.status.replace('_', ' ').toUpperCase();
+    const bullets = formatNotesAsBullets(b.notes);
     const lines = [
-      `Assalam o Alaikum ${b.client_name}!`,
+      `Assalam o Alaikum *${b.client_name}*!`,
       `Your appointment at *Moksha by Adeela* is *${statusLabel}*.`,
       '',
-      `*TOKEN: ${b.token_code}*`,
-      `Date: ${b.booking_date}`,
-      `Time Slot: ${windowText}`,
-      b.notes ? `Details: ${b.notes}` : '',
-      `Total: ${formatPKR(b.total_pkr)}`,
+      `*TOKEN:* ${b.token_code}`,
+      `*Date:* ${b.booking_date}`,
+      `*Time Slot:* ${windowText}`,
+      b.preferred_artist ? `*Artist:* ${b.preferred_artist}` : '',
       '',
-      `Track your live token status here:`,
+      ...(bullets.length ? ['*Booked Items:*', ...bullets, ''] : []),
+      `*Total:* ${formatPKR(b.total_pkr)}`,
+      '',
+      '*Track Live Status:*',
       trackUrl,
       '',
-      `Please arrive 10 minutes before your slot. See you soon!`,
+      'Please arrive 10 minutes before your slot. See you soon!',
     ].filter((line, idx, arr) => !(line === '' && arr[idx - 1] === ''));
     return waLink(lines.join('\n'), b.client_phone);
   }
@@ -697,7 +814,7 @@ export default function ControlDashboard() {
   const scheduleBookings = bookings
     .filter((b) => b.booking_date === scheduleDate && !['cancelled', 'expired'].includes(b.status))
     .sort((a, b) => (a.assigned_window_start || '99:99').localeCompare(b.assigned_window_start || '99:99'));
-  const scheduleWindows = computeDayWindows(scheduleBookings, '11:00', '19:30');
+  const scheduleWindows = computeDayWindows(scheduleBookings, salonOpenTime, salonCloseTime);
   const scheduleRevenue = scheduleBookings.reduce((s, b) => s + Number(b.total_pkr || 0), 0);
 
   return (
@@ -720,9 +837,36 @@ export default function ControlDashboard() {
         </div>
       </header>
 
+      {newAlert && (
+        <div className="mx-auto mt-3 max-w-[1360px] px-4 sm:px-6">
+          <div className="moksha-pop flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#C7A15E] bg-[#18120C] px-4 py-2.5 text-[0.82rem] font-medium text-[#F1DDB0] shadow-md">
+            <span className="flex items-center gap-2">
+              <span className="moksha-pulse-soft inline-block h-2.5 w-2.5 rounded-full bg-[#EBD39A]" />
+              {newAlert}
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => { setTab('queue'); setNewAlert(''); }}
+                className="rounded-lg bg-[#EBD39A] px-2.5 py-1 text-[0.72rem] font-semibold text-[#18120C]"
+              >
+                Open Queue
+              </button>
+              <button
+                type="button"
+                onClick={() => setNewAlert('')}
+                className="rounded-lg border border-[#EBD39A]/40 px-2 py-1 text-[0.72rem] text-[#F1DDB0]"
+              >
+                Dismiss
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {msg && (
         <div className="mx-auto mt-3 max-w-[1360px] px-4 sm:px-6">
-          <div className="rounded-lg border border-[#D8CEBA] bg-[#FBF9F4] px-4 py-2 text-[0.82rem] font-medium text-[#3F3629]">
+          <div className="moksha-pop rounded-lg border border-[#D8CEBA] bg-[#FBF9F4] px-4 py-2 text-[0.82rem] font-medium text-[#3F3629]">
             {msg}
           </div>
         </div>
@@ -733,9 +877,10 @@ export default function ControlDashboard() {
           {([
             ['overview', 'Overview & Logs'],
             ['schedule', 'Daily Schedule'],
-            ['queue', `Live Queue (${bookings.length})`],
+            ['queue', `Live Queue (${bookings.length})${bookings.filter((b) => b.status === 'pending').length ? ` · ${bookings.filter((b) => b.status === 'pending').length} new` : ''}`],
             ['orders', `Product Orders (${orders.length})`],
             ['packages', `Packages (${packages.length})`],
+            ['staff', `Staff & Hours (${staffList.length})`],
             ['gallery', `Gallery (${gallery.length})`],
             ['categories', 'Categories'],
             ['services', `Services (${services.length})`],
@@ -814,7 +959,7 @@ export default function ControlDashboard() {
                 <div>
                   <h2 className="font-serif text-[1.55rem] text-[#18120C]">Daily Schedule</h2>
                   <p className="text-[0.8rem] text-[#6B6356]">
-                    Check daily appointments, open hours (11:00 AM – 7:30 PM), and free windows.
+                    Check daily appointments, open hours ({fmtHHMM12(salonOpenTime)} – {fmtHHMM12(salonCloseTime)}), and free windows.
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
@@ -943,8 +1088,24 @@ export default function ControlDashboard() {
                 <div>
                   <h2 className="font-serif text-[1.55rem] text-[#18120C]">Live Queue</h2>
                   <p className="text-[0.8rem] text-[#6B6356]">
-                    Showing <strong>{filteredQueueBookings.length}</strong> booking{filteredQueueBookings.length === 1 ? '' : 's'} — click <strong>View Details</strong> to inspect, edit, or allot a slot.
+                    Showing <strong>{filteredQueueBookings.length}</strong> booking{filteredQueueBookings.length === 1 ? '' : 's'} · Auto-refreshes every 30s.
                   </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => loadAll()}
+                    className="rounded-lg border border-[#DDD8CE] bg-white px-3 py-1.5 text-[0.74rem] font-medium text-[#4A443B] hover:bg-[#F5F4F0]"
+                  >
+                    Refresh
+                  </button>
+                  <button
+                    type="button"
+                    onClick={cleanupOldBookings}
+                    className="rounded-lg border border-[#E5CACA] bg-[#FAF2F2] px-3 py-1.5 text-[0.74rem] font-medium text-[#7D3232] hover:bg-[#F5E4E4]"
+                  >
+                    Cleanup &gt;3d Old
+                  </button>
                 </div>
               </div>
 
@@ -1095,7 +1256,7 @@ export default function ControlDashboard() {
           {activeBooking && (() => {
             const b = activeBooking;
             const dayAll = bookings.filter((x) => x.booking_date === b.booking_date && x.id !== b.id);
-            const { free } = computeDayWindows(dayAll, '11:00', '19:30');
+            const { free } = computeDayWindows(dayAll, salonOpenTime, salonCloseTime);
             const draftStart = slotDrafts[b.id]?.start ?? b.assigned_window_start ?? '';
             const draftEnd = slotDrafts[b.id]?.end ?? b.assigned_window_end ?? '';
             return (
@@ -1104,7 +1265,7 @@ export default function ControlDashboard() {
                 onClick={() => setActiveBookingId(null)}
               >
                 <div
-                  className="max-h-[90vh] w-full max-w-[540px] overflow-y-auto rounded-t-2xl border border-[#E5E1D8] bg-white p-5 shadow-2xl sm:rounded-2xl sm:p-6"
+                  className="moksha-pop max-h-[90vh] w-full max-w-[540px] overflow-y-auto rounded-t-2xl border border-[#E5E1D8] bg-white p-5 shadow-2xl sm:rounded-2xl sm:p-6"
                   onClick={(e) => e.stopPropagation()}
                 >
                   <div className="flex items-start justify-between gap-3 border-b border-[#EDE9E1] pb-3.5">
@@ -1168,22 +1329,50 @@ export default function ControlDashboard() {
                         </div>
                       )}
 
-                      <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[#EDE9E1] pt-3.5">
-                        <a
-                          href={buildReceptionistWaUrl(b)}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="rounded-lg border border-[#C7D9CA] bg-[#F2F7F3] px-4 py-2 text-[0.78rem] font-semibold text-[#2F5E39] hover:bg-[#E5F0E7]"
-                        >
-                          Send WhatsApp
-                        </a>
-                        <button
-                          type="button"
-                          onClick={() => setEditingDetails(true)}
-                          className="rounded-lg bg-[#18120C] px-4 py-2 text-[0.78rem] font-semibold text-[#F1DDB0] hover:bg-[#2c2116]"
-                        >
-                          Edit / Allot Slot
-                        </button>
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#EDE9E1] pt-3.5">
+                        {confirmDeleteId === b.id ? (
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => deleteBooking(b.id)}
+                              className="rounded-lg bg-[#8c2d23] px-3 py-1.5 text-[0.74rem] font-semibold text-white"
+                            >
+                              Confirm Delete
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteId(null)}
+                              className="rounded-lg border border-[#DDD8CE] px-2.5 py-1.5 text-[0.74rem] text-[#5A5348]"
+                            >
+                              Keep
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteId(b.id)}
+                            className="rounded-lg border border-[#E5CACA] bg-[#FAF2F2] px-3 py-1.5 text-[0.74rem] font-medium text-[#7D3232] hover:bg-[#F5E4E4]"
+                          >
+                            Delete
+                          </button>
+                        )}
+                        <div className="flex items-center gap-2">
+                          <a
+                            href={buildReceptionistWaUrl(b)}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="rounded-lg border border-[#C7D9CA] bg-[#F2F7F3] px-4 py-2 text-[0.78rem] font-semibold text-[#2F5E39] hover:bg-[#E5F0E7]"
+                          >
+                            Send WhatsApp
+                          </a>
+                          <button
+                            type="button"
+                            onClick={() => setEditingDetails(true)}
+                            className="rounded-lg bg-[#18120C] px-4 py-2 text-[0.78rem] font-semibold text-[#F1DDB0] hover:bg-[#2c2116]"
+                          >
+                            Edit / Allot Slot
+                          </button>
+                        </div>
                       </div>
                     </div>
                   ) : (
@@ -1266,6 +1455,146 @@ export default function ControlDashboard() {
               </div>
             );
           })()}
+
+          {tab === 'staff' && (
+            <div className="space-y-6">
+              <div>
+                <h2 className="font-serif text-[1.55rem] text-[#18120C]">Staff &amp; Salon Hours</h2>
+                <p className="text-[0.8rem] text-[#6B6356]">
+                  Changes sync live to the booking form, Daily Schedule, and Live Queue.
+                </p>
+              </div>
+
+              <div className="rounded-xl border border-[#E5E1D8] bg-[#FAF9F6] p-4">
+                <div className="mb-3 text-[0.74rem] font-semibold uppercase tracking-[0.12em] text-[#5A5348]">
+                  Salon Hours &amp; Weekly Off
+                </div>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  <label className="flex flex-col text-[0.7rem] font-semibold uppercase tracking-[0.08em] text-[#7A7164]">
+                    Open Time
+                    <input
+                      type="time"
+                      value={salonOpenTime}
+                      onChange={(e) => setSalonOpenTime(e.target.value)}
+                      className="mt-1 rounded-lg border border-[#DDD8CE] bg-white px-3 py-2 text-[0.86rem] text-[#1C1915]"
+                    />
+                  </label>
+                  <label className="flex flex-col text-[0.7rem] font-semibold uppercase tracking-[0.08em] text-[#7A7164]">
+                    Close Time
+                    <input
+                      type="time"
+                      value={salonCloseTime}
+                      onChange={(e) => setSalonCloseTime(e.target.value)}
+                      className="mt-1 rounded-lg border border-[#DDD8CE] bg-white px-3 py-2 text-[0.86rem] text-[#1C1915]"
+                    />
+                  </label>
+                  <label className="flex flex-col text-[0.7rem] font-semibold uppercase tracking-[0.08em] text-[#7A7164]">
+                    Weekly Off Day
+                    <select
+                      value={closedWeekday}
+                      onChange={(e) => setClosedWeekday(e.target.value)}
+                      className="mt-1 rounded-lg border border-[#DDD8CE] bg-white px-3 py-2 text-[0.86rem] text-[#1C1915]"
+                    >
+                      <option value="-1">No weekly off</option>
+                      <option value="0">Sunday</option>
+                      <option value="1">Monday</option>
+                      <option value="2">Tuesday</option>
+                      <option value="3">Wednesday</option>
+                      <option value="4">Thursday</option>
+                      <option value="5">Friday</option>
+                      <option value="6">Saturday</option>
+                    </select>
+                  </label>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => saveStaffAndHours(staffList)}
+                  className="mt-3 rounded-lg bg-[#18120C] px-4 py-2 text-[0.78rem] font-semibold text-[#F1DDB0] hover:bg-[#2c2116]"
+                >
+                  Save Hours Live
+                </button>
+              </div>
+
+              <div className="rounded-xl border border-[#E5E1D8] bg-white p-4">
+                <div className="mb-3 text-[0.74rem] font-semibold uppercase tracking-[0.12em] text-[#5A5348]">
+                  Preferred Artists / Staff List
+                </div>
+                <div className="mb-4 grid grid-cols-1 gap-2.5 sm:grid-cols-[1fr_1fr_auto]">
+                  <input
+                    value={newStaffName}
+                    onChange={(e) => setNewStaffName(e.target.value)}
+                    placeholder="Artist name (e.g. Mehak)"
+                    className="rounded-lg border border-[#DDD8CE] bg-white px-3 py-2 text-[0.84rem]"
+                  />
+                  <input
+                    value={newStaffRole}
+                    onChange={(e) => setNewStaffRole(e.target.value)}
+                    placeholder="Role / Specialty (e.g. Bridal & Hair)"
+                    className="rounded-lg border border-[#DDD8CE] bg-white px-3 py-2 text-[0.84rem]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const clean = newStaffName.trim();
+                      if (!clean) return;
+                      const updated = [...staffList, { name: clean, role: newStaffRole.trim(), active: true }];
+                      setStaffList(updated);
+                      setNewStaffName('');
+                      setNewStaffRole('');
+                      saveStaffAndHours(updated);
+                    }}
+                    className="rounded-lg bg-[#18120C] px-4 py-2 text-[0.78rem] font-semibold text-[#F1DDB0] hover:bg-[#2c2116]"
+                  >
+                    + Add Artist
+                  </button>
+                </div>
+
+                <div className="divide-y divide-[#EDE9E1] rounded-xl border border-[#E5E1D8]">
+                  {staffList.map((member, idx) => (
+                    <div key={`${member.name}-${idx}`} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-[0.84rem]">
+                      <div>
+                        <span className="font-semibold text-[#18120C]">{member.name}</span>
+                        {member.role && <span className="ml-2 text-[#6B6356]">— {member.role}</span>}
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const updated = staffList.map((m, i) => (i === idx ? { ...m, active: !m.active } : m));
+                            setStaffList(updated);
+                            saveStaffAndHours(updated);
+                          }}
+                          className={`rounded-full border px-2.5 py-0.5 text-[0.7rem] font-medium ${
+                            member.active !== false
+                              ? 'border-[#C7D9CA] bg-[#F2F7F3] text-[#2F5E39]'
+                              : 'border-[#DDD8CE] bg-[#F5F4F0] text-[#7A7164]'
+                          }`}
+                        >
+                          {member.active !== false ? 'Active' : 'Hidden'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const updated = staffList.filter((_, i) => i !== idx);
+                            setStaffList(updated);
+                            saveStaffAndHours(updated);
+                          }}
+                          className="rounded-lg border border-[#E5CACA] bg-[#FAF2F2] px-2.5 py-0.5 text-[0.72rem] text-[#7D3232]"
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                  {!staffList.length && (
+                    <div className="p-4 text-center text-[0.82rem] text-[#7A7164]">
+                      No artists added yet. Customers will see &ldquo;Any Senior Artist&rdquo;.
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
 
           {tab === 'orders' && (
             <div>

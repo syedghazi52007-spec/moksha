@@ -1,4 +1,4 @@
-import { json, SEED_BOOKINGS } from '../../_lib/helpers.js';
+import { getTodayPKT, json, SEED_BOOKINGS } from '../../_lib/helpers.js';
 
 function fmt12(hhmm) {
   const m = String(hhmm || '').trim().match(/^(\d{1,2}):(\d{2})$/);
@@ -10,26 +10,48 @@ function fmt12(hhmm) {
   return `${h12}:${min} ${suffix}`;
 }
 
+function cutoffDatePKT(daysAgo = 3) {
+  const today = getTodayPKT();
+  const ms = new Date(`${today}T00:00:00+05:00`).getTime() - daysAgo * 86400000;
+  return new Date(ms + 5 * 3600000).toISOString().slice(0, 10);
+}
+
 export async function onRequestGet({ request, env }) {
   const url = new URL(request.url);
   const token = (url.searchParams.get('token') || '').trim().toUpperCase();
   if (!token) return json({ found: false }, 400);
 
-  let all = SEED_BOOKINGS;
+  let match = null;
+  let sameDayActive = [];
+
   if (env?.DB) {
     try {
-      const res = await env.DB.prepare('SELECT * FROM bookings ORDER BY id ASC').all();
-      if (res.results?.length) all = res.results;
+      // Indexed single-row lookup for ultra-low D1 read cost
+      match = await env.DB.prepare('SELECT * FROM bookings WHERE token_code = ? LIMIT 1').bind(token).first();
+      if (match) {
+        if (match.booking_date < cutoffDatePKT(3)) {
+          return json({ found: false, expired: true });
+        }
+        const dayRes = await env.DB.prepare(
+          "SELECT id, status FROM bookings WHERE booking_date = ? AND status IN ('pending','confirmed','waiting','in_chair') ORDER BY id ASC"
+        ).bind(match.booking_date).all();
+        sameDayActive = dayRes.results || [];
+      }
     } catch {}
   }
 
-  const match = all.find((b) => String(b.token_code).toUpperCase() === token);
+  if (!match && !env?.DB) {
+    match = SEED_BOOKINGS.find((b) => String(b.token_code).toUpperCase() === token) || null;
+    if (match) {
+      sameDayActive = SEED_BOOKINGS.filter(
+        (b) => b.booking_date === match.booking_date && ['pending', 'confirmed', 'waiting', 'in_chair'].includes(b.status)
+      );
+    }
+  }
+
   if (!match) return json({ found: false });
 
-  const active = all.filter(
-    (b) => b.booking_date === match.booking_date && ['pending', 'confirmed', 'waiting', 'in_chair'].includes(b.status)
-  );
-  const idx = active.findIndex((b) => b.id === match.id);
+  const idx = sameDayActive.findIndex((b) => b.id === match.id);
   const pos = idx >= 0 ? idx + 1 : 1;
   const ahead = Math.max(0, pos - 1);
   const est_wait =
