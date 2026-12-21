@@ -1,0 +1,93 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html {
+  scroll-behavior: smooth;
+  background: #0F0D0B;
+}
+
+body {
+  overflow-x: hidden;
+  background: #0F0D0B;
+  color: #1C1814;
+  -webkit-font-smoothing: antialiased;
+}
+
+@layer components {
+  .btn-gold {
+    @apply inline-flex items-center justify-center gap-2 rounded-full px-5 py-2.5 text-[0.76rem] font-semibold uppercase tracking-[0.1em] text-obsidian transition duration-300;
+    background: linear-gradient(135deg, #EBD8BC, #C9A679);
+  }
+  .btn-gold:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 12px 28px rgba(214, 190, 156, 0.38);
+  }
+  .btn-outline-hero {
+    @apply inline-flex items-center justify-center gap-2 rounded-full border border-white/40 bg-obsidian/20 px-5 py-2.5 text-[0.76rem] font-semibold uppercase tracking-[0.1em] text-white backdrop-blur-md transition duration-300;
+  }
+  .btn-outline-hero:hover {
+    @apply border-gold bg-gold/20;
+    transform: translateY(-2px);
+  }
+  .btn-dark {
+    @apply inline-flex items-center justify-center gap-2 rounded-full bg-obsidian px-5 py-2.5 text-[0.76rem] font-semibold uppercase tracking-[0.1em] text-gold-bright transition duration-300;
+  }
+  .btn-dark:hover {
+    @apply bg-[#2c241d];
+    transform: translateY(-2px);
+  }
+}
+
+/* Gold hairline seams for the Hero center portal split */
+.portal-edge {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1.5px;
+  z-index: 7;
+  pointer-events: none;
+  opacity: 0;
+  background: linear-gradient(to bottom, transparent, #EBD8BC 18%, #D6BE9C 50%, #EBD8BC 82%, transparent);
+  box-shadow: 0 0 18px rgba(235, 216, 188, 0.72);
+}
+
+/* Spotlight Hover Focus Effect */
+.spot-card {
+  width: 300px;
+  flex: 0 0 300px;
+  border-radius: 22px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.8);
+  backdrop-filter: blur(18px);
+  border: 1px solid rgba(255, 255, 255, 0.92);
+  box-shadow: 0 14px 34px rgba(28, 24, 20, 0.08);
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  transition: transform 0.36s cubic-bezier(0.22, 1, 0.36, 1),
+    filter 0.34s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.34s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.spot-track:hover .spot-card {
+  filter: blur(3.5px) saturate(0.78);
+  opacity: 0.5;
+  transform: scale(0.95);
+}
+
+.spot-track .spot-card:hover {
+  filter: none !important;
+  opacity: 1 !important;
+  transform: translateY(-16px) scale(1.07) !important;
+  z-index: 12;
+  box-shadow: 0 34px 64px rgba(28, 24, 20, 0.24), 0 0 0 1px rgba(180, 142, 88, 0.55);
+}
+
+@media (max-width: 768px) {
+  .spot-card {
+    width: 272px;
+    flex-basis: 272px;
+  }
+}
