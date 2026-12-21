@@ -19,6 +19,41 @@ interface OrderRecord {
   created_at: string;
 }
 
+interface DaySlot {
+  title: string;
+  items: string[];
+  customDraft: string;
+  svcPick: string;
+}
+
+const makeDaySlots = (count: number, prev: DaySlot[] = []): DaySlot[] => {
+  const n = Math.max(1, Math.min(7, Number(count) || 1));
+  return Array.from({ length: n }, (_, i) => prev[i] || { title: '', items: [], customDraft: '', svcPick: '' });
+};
+
+const parseSummaryToSlots = (summary: string, count: number): DaySlot[] => {
+  const parts = String(summary || '').split('·').map((s) => s.trim()).filter(Boolean);
+  const n = Math.max(1, Math.min(7, Number(count) || parts.length || 1));
+  return Array.from({ length: n }, (_, i) => {
+    const raw = parts[i] || '';
+    const cleaned = raw.replace(new RegExp(`^Day\\s*${i + 1}\\s*[:\\-]?\\s*`, 'i'), '').trim();
+    const m = cleaned.match(/^([^()]+?)(?:\\s*\\(([^)]+)\\))?$/);
+    const title = m ? m[1].trim() : cleaned;
+    const items = m && m[2] ? m[2].split(',').map((x) => x.trim()).filter(Boolean) : [];
+    return { title, items, customDraft: '', svcPick: '' };
+  });
+};
+
+const compileSlotsToSummary = (slots: DaySlot[]): string =>
+  slots
+    .map((s, i) => {
+      const t = s.title.trim();
+      const list = s.items.length ? ` (${s.items.join(', ')})` : '';
+      if (!t && !list) return `Day ${i + 1}`;
+      return `Day ${i + 1}: ${t || 'Event'}${list}`;
+    })
+    .join(' · ');
+
 interface SecurityLog {
   id: number;
   action: string;
@@ -50,6 +85,7 @@ export default function ControlDashboard() {
   const [pkgLead, setPkgLead] = useState('7');
   const [pkgPrice, setPkgPrice] = useState('25000');
   const [pkgSummary, setPkgSummary] = useState('');
+  const [daySlots, setDaySlots] = useState<DaySlot[]>(() => makeDaySlots(3));
 
   // Gallery upload state
   const [galTitle, setGalTitle] = useState('');
@@ -325,21 +361,29 @@ export default function ControlDashboard() {
 
   async function savePackage() {
     if (!pkgName.trim()) return flash('Package name is required.');
+    const compiled = compileSlotsToSummary(daySlots);
+    const finalSummary = compiled || pkgSummary.trim();
     const method = editPkgId ? 'PATCH' : 'POST';
     const res = await fetch('/api/control/packages', {
       method,
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         id: editPkgId,
-        name: pkgName,
-        days_count: Number(pkgDays),
-        min_lead_days: Number(pkgLead),
-        base_price_pkr: Number(pkgPrice),
-        summary: pkgSummary,
+        name: pkgName.trim(),
+        days_count: Math.max(1, Number(pkgDays) || 1),
+        min_lead_days: Math.max(0, Number(pkgLead) || 0),
+        base_price_pkr: Math.max(0, Number(pkgPrice) || 0),
+        summary: finalSummary,
       }),
     });
     if (res.ok) {
-      setEditPkgId(null); setPkgName(''); setPkgSummary('');
+      setEditPkgId(null);
+      setPkgName('');
+      setPkgDays('3');
+      setPkgLead('7');
+      setPkgPrice('25000');
+      setPkgSummary('');
+      setDaySlots(makeDaySlots(3));
       flash(editPkgId ? 'Package updated!' : 'Package created!');
       loadAll();
     }
@@ -637,35 +681,258 @@ export default function ControlDashboard() {
 
           {tab === 'packages' && (
             <div>
-              <h2 className="mb-4 font-serif text-[1.6rem]">Manage Bridal & Event Packages</h2>
-              <div className="mb-5 space-y-2.5 rounded-xl border border-[#e5dccb] bg-[#fcf9f3] p-4">
-                <div className="grid grid-cols-1 gap-2 sm:grid-cols-4">
-                  <input value={pkgName} onChange={(e) => setPkgName(e.target.value)} placeholder="Package name" className="rounded border px-3 py-1.5 text-sm sm:col-span-2" />
-                  <input value={pkgDays} onChange={(e) => setPkgDays(e.target.value)} placeholder="Days (e.g. 3)" type="number" className="rounded border px-3 py-1.5 text-sm" />
-                  <input value={pkgLead} onChange={(e) => setPkgLead(e.target.value)} placeholder="Book ahead days" type="number" className="rounded border px-3 py-1.5 text-sm" />
+              <h2 className="mb-1 font-serif text-[1.6rem]">Manage Bridal & Event Packages</h2>
+              <p className="mb-4 text-xs text-slate-600">
+                Har box ka clear label diya gaya hai. Total Days badalne par Day 1, Day 2, Day 3 ke alag schedule cards khud ban jayenge.
+              </p>
+
+              <div className="mb-6 space-y-4 rounded-2xl border border-[#e5dccb] bg-[#fcf9f3] p-5">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
+                  <div className="sm:col-span-2">
+                    <label className="mb-1 block text-[0.7rem] font-semibold uppercase tracking-[0.12em] text-[#6B4E23]">
+                      Package Name *
+                    </label>
+                    <input
+                      value={pkgName}
+                      onChange={(e) => setPkgName(e.target.value)}
+                      placeholder="e.g. Royal Bridal 3-Day"
+                      className="w-full rounded-lg border border-[#d9ccb6] bg-white px-3 py-2 text-sm focus:border-[#7D5B2B] focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[0.7rem] font-semibold uppercase tracking-[0.12em] text-[#6B4E23]">
+                      Total Days (1–7)
+                    </label>
+                    <input
+                      value={pkgDays}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setPkgDays(val);
+                        setDaySlots((prev) => makeDaySlots(Number(val) || 1, prev));
+                      }}
+                      min={1}
+                      max={7}
+                      type="number"
+                      className="w-full rounded-lg border border-[#d9ccb6] bg-white px-3 py-2 text-sm focus:border-[#7D5B2B] focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[0.7rem] font-semibold uppercase tracking-[0.12em] text-[#6B4E23]">
+                      Book Ahead (Days)
+                    </label>
+                    <input
+                      value={pkgLead}
+                      onChange={(e) => setPkgLead(e.target.value)}
+                      min={0}
+                      type="number"
+                      placeholder="e.g. 14"
+                      className="w-full rounded-lg border border-[#d9ccb6] bg-white px-3 py-2 text-sm focus:border-[#7D5B2B] focus:outline-none"
+                    />
+                    <span className="mt-0.5 block text-[0.66rem] text-slate-500">Min notice before Day 1</span>
+                  </div>
                 </div>
-                <div className="grid grid-cols-1 gap-2 sm:grid-cols-4">
-                  <input value={pkgPrice} onChange={(e) => setPkgPrice(e.target.value)} placeholder="Price PKR" type="number" className="rounded border px-3 py-1.5 text-sm" />
-                  <input value={pkgSummary} onChange={(e) => setPkgSummary(e.target.value)} placeholder="Schedule (Day 1 Mehendi · Day 2 Bridal · Day 3 Walima)" className="rounded border px-3 py-1.5 text-sm sm:col-span-3" />
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  <div>
+                    <label className="mb-1 block text-[0.7rem] font-semibold uppercase tracking-[0.12em] text-[#6B4E23]">
+                      Total Package Price (PKR)
+                    </label>
+                    <input
+                      value={pkgPrice}
+                      onChange={(e) => setPkgPrice(e.target.value)}
+                      min={0}
+                      type="number"
+                      placeholder="e.g. 62000"
+                      className="w-full rounded-lg border border-[#d9ccb6] bg-white px-3 py-2 text-sm font-semibold focus:border-[#7D5B2B] focus:outline-none"
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="mb-1 block text-[0.7rem] font-semibold uppercase tracking-[0.12em] text-[#6B4E23]">
+                      Live Auto-Generated Schedule Summary
+                    </label>
+                    <div className="rounded-lg border border-dashed border-[#c7a15e]/60 bg-[#fffbf4] px-3 py-2 text-xs leading-relaxed text-[#5C411D]">
+                      {compileSlotsToSummary(daySlots)}
+                    </div>
+                  </div>
                 </div>
-                <div className="flex justify-end gap-2">
-                  {editPkgId && <button onClick={() => { setEditPkgId(null); setPkgName(''); setPkgSummary(''); }} className="rounded border px-3 py-1.5 text-xs">Cancel</button>}
-                  <button onClick={savePackage} className="rounded bg-[#EBD39A] border border-[#C7A15E] px-4 py-1.5 text-sm font-semibold text-[#18120C]">
-                    {editPkgId ? 'Update Package' : '+ Add Package'}
+
+                {/* Dynamic Day-by-Day Structured Builder */}
+                <div className="space-y-3 pt-1">
+                  <div className="text-[0.72rem] font-semibold uppercase tracking-[0.14em] text-[#7D5B2B]">
+                    Day-by-Day Schedule Builder ({daySlots.length} {daySlots.length > 1 ? 'Days' : 'Day'})
+                  </div>
+                  {daySlots.map((slot, idx) => (
+                    <div key={idx} className="rounded-xl border border-[#e2d5be] bg-white p-3.5 shadow-sm">
+                      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                        <div>
+                          <label className="mb-1 block text-[0.68rem] font-semibold uppercase tracking-[0.1em] text-slate-600">
+                            Day {idx + 1} Event Title
+                          </label>
+                          <input
+                            value={slot.title}
+                            onChange={(e) => {
+                              const v = e.target.value;
+                              setDaySlots((prev) => prev.map((s, i) => (i === idx ? { ...s, title: v } : s)));
+                            }}
+                            placeholder={idx === 0 ? 'e.g. Mehendi & Glow' : idx === 1 ? 'e.g. Barat Bridal' : 'e.g. Walima Soft Glam'}
+                            className="w-full rounded-lg border border-[#d9ccb6] px-2.5 py-1.5 text-sm"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="mb-1 block text-[0.68rem] font-semibold uppercase tracking-[0.1em] text-slate-600">
+                            Pick Existing Service
+                          </label>
+                          <div className="flex gap-1.5">
+                            <select
+                              value={slot.svcPick}
+                              onChange={(e) => {
+                                const v = e.target.value;
+                                setDaySlots((prev) => prev.map((s, i) => (i === idx ? { ...s, svcPick: v } : s)));
+                              }}
+                              className="min-w-0 flex-1 rounded-lg border border-[#d9ccb6] bg-white px-2 py-1.5 text-xs"
+                            >
+                              <option value="">Select service…</option>
+                              {services.map((sv) => (
+                                <option key={sv.id} value={sv.name}>
+                                  {sv.category} — {sv.name}
+                                </option>
+                              ))}
+                            </select>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (!slot.svcPick) return;
+                                setDaySlots((prev) =>
+                                  prev.map((s, i) =>
+                                    i === idx && !s.items.includes(s.svcPick)
+                                      ? { ...s, items: [...s.items, s.svcPick], svcPick: '' }
+                                      : s
+                                  )
+                                );
+                              }}
+                              className="shrink-0 rounded-lg border border-[#C7A15E] bg-[#F5E8CE] px-2.5 py-1.5 text-xs font-semibold text-[#5C411D] hover:bg-[#EBD39A]"
+                            >
+                              + Add
+                            </button>
+                          </div>
+                        </div>
+
+                        <div>
+                          <label className="mb-1 block text-[0.68rem] font-semibold uppercase tracking-[0.1em] text-slate-600">
+                            Add Custom Item / Note
+                          </label>
+                          <div className="flex gap-1.5">
+                            <input
+                              value={slot.customDraft}
+                              onChange={(e) => {
+                                const v = e.target.value;
+                                setDaySlots((prev) => prev.map((s, i) => (i === idx ? { ...s, customDraft: v } : s)));
+                              }}
+                              placeholder="e.g. Dupatta Draping"
+                              className="min-w-0 flex-1 rounded-lg border border-[#d9ccb6] px-2.5 py-1.5 text-xs"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const clean = slot.customDraft.trim();
+                                if (!clean) return;
+                                setDaySlots((prev) =>
+                                  prev.map((s, i) =>
+                                    i === idx ? { ...s, items: [...s.items, clean], customDraft: '' } : s
+                                  )
+                                );
+                              }}
+                              className="shrink-0 rounded-lg border border-[#18120C]/20 bg-white px-2.5 py-1.5 text-xs font-semibold hover:bg-[#efe3cc]"
+                            >
+                              + Add
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+
+                      {slot.items.length > 0 && (
+                        <div className="mt-2.5 flex flex-wrap gap-1.5">
+                          {slot.items.map((it, j) => (
+                            <span
+                              key={j}
+                              className="inline-flex items-center gap-1.5 rounded-full border border-[#CFA660]/40 bg-[#FAF5EB] px-2.5 py-1 text-xs text-[#5C411D]"
+                            >
+                              {it}
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setDaySlots((prev) =>
+                                    prev.map((s, i) => (i === idx ? { ...s, items: s.items.filter((_, k) => k !== j) } : s))
+                                  )
+                                }
+                                className="font-bold text-red-500 hover:text-red-700"
+                              >
+                                ×
+                              </button>
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+
+                <div className="flex justify-end gap-2 pt-1">
+                  {editPkgId && (
+                    <button
+                      onClick={() => {
+                        setEditPkgId(null);
+                        setPkgName('');
+                        setPkgDays('3');
+                        setPkgLead('7');
+                        setPkgPrice('25000');
+                        setPkgSummary('');
+                        setDaySlots(makeDaySlots(3));
+                      }}
+                      className="rounded-lg border border-[#d9ccb6] bg-white px-4 py-1.5 text-xs font-medium hover:bg-slate-50"
+                    >
+                      Cancel
+                    </button>
+                  )}
+                  <button
+                    onClick={savePackage}
+                    className="rounded-lg border border-[#C7A15E] bg-[#EBD39A] px-5 py-2 text-sm font-semibold text-[#18120C] hover:bg-[#DEC07D]"
+                  >
+                    {editPkgId ? 'Update Package' : '+ Save Package'}
                   </button>
                 </div>
               </div>
+
               <div className="space-y-2.5">
                 {packages.map((p) => (
-                  <div key={p.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#e5dccb] bg-[#FFFBF4] p-3.5 text-sm">
+                  <div key={p.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#e5dccb] bg-[#FFFBF4] p-4 text-sm">
                     <div>
-                      <strong>{p.name}</strong> <span className="text-xs text-[#7D5B2B]">({p.days_count}d · Book {p.min_lead_days}d ahead)</span>
-                      <div className="text-xs text-slate-600">{p.summary}</div>
+                      <strong>{p.name}</strong>{' '}
+                      <span className="ml-1 rounded-full bg-[#F5E8CE] px-2 py-0.5 text-[0.7rem] font-semibold text-[#7D5B2B]">
+                        {p.days_count} {p.days_count > 1 ? 'Days' : 'Day'} · Book {p.min_lead_days}d ahead
+                      </span>
+                      <div className="mt-1 text-xs leading-relaxed text-slate-600">{p.summary}</div>
                     </div>
                     <div className="flex items-center gap-3">
-                      <strong>{formatPKR(p.base_price_pkr)}</strong>
-                      <button onClick={() => { setEditPkgId(p.id); setPkgName(p.name); setPkgDays(String(p.days_count)); setPkgLead(String(p.min_lead_days)); setPkgPrice(String(p.base_price_pkr)); setPkgSummary(p.summary); }} className="text-xs text-[#7D5B2B] hover:underline">Edit</button>
-                      <button onClick={() => deletePackage(p.id)} className="text-xs text-red-600 hover:underline">Delete</button>
+                      <strong className="text-[0.95rem]">{formatPKR(p.base_price_pkr)}</strong>
+                      <button
+                        onClick={() => {
+                          setEditPkgId(p.id);
+                          setPkgName(p.name);
+                          setPkgDays(String(p.days_count));
+                          setPkgLead(String(p.min_lead_days));
+                          setPkgPrice(String(p.base_price_pkr));
+                          setPkgSummary(p.summary);
+                          setDaySlots(parseSummaryToSlots(p.summary, p.days_count));
+                        }}
+                        className="text-xs font-semibold text-[#7D5B2B] hover:underline"
+                      >
+                        Edit
+                      </button>
+                      <button onClick={() => deletePackage(p.id)} className="text-xs text-red-600 hover:underline">
+                        Delete
+                      </button>
                     </div>
                   </div>
                 ))}
@@ -743,26 +1010,44 @@ export default function ControlDashboard() {
 
           {tab === 'services' && (
             <div>
-              <h2 className="mb-4 font-serif text-[1.6rem]">Manage Services</h2>
-              <div className="mb-5 space-y-2.5 rounded-xl border border-[#e5dccb] bg-[#fcf9f3] p-4">
-                <div className="grid grid-cols-1 gap-2 sm:grid-cols-4">
-                  <input value={newSvcName} onChange={(e) => setNewSvcName(e.target.value)} placeholder="Service name" className="rounded border px-2.5 py-1.5 text-sm sm:col-span-2" />
-                  <select value={newSvcCat} onChange={(e) => setNewSvcCat(e.target.value)} className="rounded border px-2 py-1.5 text-sm">
-                    {svcCats.map((c) => <option key={c} value={c}>{c}</option>)}
-                  </select>
-                  <input value={newSvcPrice} onChange={(e) => setNewSvcPrice(e.target.value)} placeholder="PKR" type="number" className="rounded border px-2.5 py-1.5 text-sm" />
+              <h2 className="mb-1 font-serif text-[1.6rem]">Manage Services</h2>
+              <p className="mb-4 text-xs text-slate-600">Har service ka name, category, price, duration aur photo clearly add karein.</p>
+              <div className="mb-5 space-y-3 rounded-2xl border border-[#e5dccb] bg-[#fcf9f3] p-4">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
+                  <div className="sm:col-span-2">
+                    <label className="mb-1 block text-[0.68rem] font-semibold uppercase tracking-[0.12em] text-[#6B4E23]">Service Name *</label>
+                    <input value={newSvcName} onChange={(e) => setNewSvcName(e.target.value)} placeholder="e.g. Signature Bridal Makeup" className="w-full rounded-lg border border-[#d9ccb6] bg-white px-3 py-1.5 text-sm" />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[0.68rem] font-semibold uppercase tracking-[0.12em] text-[#6B4E23]">Category</label>
+                    <select value={newSvcCat} onChange={(e) => setNewSvcCat(e.target.value)} className="w-full rounded-lg border border-[#d9ccb6] bg-white px-2.5 py-1.5 text-sm">
+                      {svcCats.map((c) => <option key={c} value={c}>{c}</option>)}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[0.68rem] font-semibold uppercase tracking-[0.12em] text-[#6B4E23]">Price (PKR)</label>
+                    <input value={newSvcPrice} onChange={(e) => setNewSvcPrice(e.target.value)} placeholder="e.g. 5000" type="number" className="w-full rounded-lg border border-[#d9ccb6] bg-white px-3 py-1.5 text-sm" />
+                  </div>
                 </div>
-                <div className="grid grid-cols-1 gap-2 sm:grid-cols-4">
-                  <input value={newSvcDur} onChange={(e) => setNewSvcDur(e.target.value)} placeholder="Minutes" type="number" className="rounded border px-2.5 py-1.5 text-sm" />
-                  <input value={newSvcImg} onChange={(e) => setNewSvcImg(e.target.value)} placeholder="Image URL (optional)" className="rounded border px-2.5 py-1.5 text-sm sm:col-span-2" />
-                  <label className="flex cursor-pointer items-center justify-center rounded border border-[#120D09] bg-white px-3 py-1.5 text-xs font-medium hover:bg-[#EFE3CC]">
-                    {uploading ? 'Uploading…' : 'Upload Photo'}
-                    <input type="file" accept="image/*" className="hidden" onChange={async (e) => { const f = e.target.files?.[0]; if (f) { const u = await uploadToCloudinary(f); if (u) setNewSvcImg(u); } }} />
-                  </label>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
+                  <div>
+                    <label className="mb-1 block text-[0.68rem] font-semibold uppercase tracking-[0.12em] text-[#6B4E23]">Duration (Minutes)</label>
+                    <input value={newSvcDur} onChange={(e) => setNewSvcDur(e.target.value)} placeholder="e.g. 60" type="number" className="w-full rounded-lg border border-[#d9ccb6] bg-white px-3 py-1.5 text-sm" />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="mb-1 block text-[0.68rem] font-semibold uppercase tracking-[0.12em] text-[#6B4E23]">Image URL (Optional)</label>
+                    <input value={newSvcImg} onChange={(e) => setNewSvcImg(e.target.value)} placeholder="Paste photo link or upload" className="w-full rounded-lg border border-[#d9ccb6] bg-white px-3 py-1.5 text-sm" />
+                  </div>
+                  <div className="flex flex-col justify-end">
+                    <label className="flex cursor-pointer items-center justify-center rounded-lg border border-[#120D09] bg-white px-3 py-1.5 text-xs font-medium hover:bg-[#EFE3CC]">
+                      {uploading ? 'Uploading…' : 'Upload Photo'}
+                      <input type="file" accept="image/*" className="hidden" onChange={async (e) => { const f = e.target.files?.[0]; if (f) { const u = await uploadToCloudinary(f); if (u) setNewSvcImg(u); } }} />
+                    </label>
+                  </div>
                 </div>
                 <div className="flex items-center justify-between pt-1">
-                  {newSvcImg ? <img src={newSvcImg} alt="Preview" className="h-12 w-16 rounded object-cover" /> : <span className="text-xs text-slate-500">Add categories from Categories tab anytime.</span>}
-                  <button onClick={addService} className="rounded bg-[#EBD39A] border border-[#C7A15E] px-4 py-1.5 text-sm font-semibold text-[#18120C] hover:bg-[#DEC07D]">+ Add Service</button>
+                  {newSvcImg ? <img src={newSvcImg} alt="Preview" className="h-12 w-16 rounded object-cover" /> : <span className="text-xs text-slate-500">Nayi categories "Categories" tab se add kar sakte hain.</span>}
+                  <button onClick={addService} className="rounded-lg border border-[#C7A15E] bg-[#EBD39A] px-4 py-1.5 text-sm font-semibold text-[#18120C] hover:bg-[#DEC07D]">+ Add Service</button>
                 </div>
               </div>
               <div className="space-y-2">
@@ -770,7 +1055,7 @@ export default function ControlDashboard() {
                   <div key={s.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#e5dccb] px-3 py-2 text-[0.86rem]">
                     <div className="flex items-center gap-3">
                       <img src={s.image_url || '/assets/salon_interior.jpg'} alt={s.name} className="h-11 w-14 rounded object-cover" />
-                      <div><strong>{s.name}</strong><div className="text-xs text-slate-500">{s.category} · {s.duration_min}m</div></div>
+                      <div><strong>{s.name}</strong><div className="text-xs text-slate-500">{s.category} · {s.duration_min} mins</div></div>
                     </div>
                     <div className="flex items-center gap-3">
                       <strong>{formatPKR(s.price_pkr)}</strong>
@@ -789,25 +1074,42 @@ export default function ControlDashboard() {
           {tab === 'products' && (
             <div>
               <h2 className="mb-4 font-serif text-[1.6rem]">Manage Beauty Products</h2>
-              <div className="mb-5 space-y-2.5 rounded-xl border border-[#e5dccb] bg-[#fcf9f3] p-4">
-                <div className="grid grid-cols-1 gap-2 sm:grid-cols-4">
-                  <input value={newProdName} onChange={(e) => setNewProdName(e.target.value)} placeholder="Product name" className="rounded border px-2.5 py-1.5 text-sm" />
-                  <select value={newProdCat} onChange={(e) => setNewProdCat(e.target.value)} className="rounded border px-2.5 py-1.5 text-sm">
-                    {prodCats.map((c) => <option key={c} value={c}>{c}</option>)}
-                  </select>
-                  <input value={newProdSize} onChange={(e) => setNewProdSize(e.target.value)} placeholder="Size (50 ml)" className="rounded border px-2.5 py-1.5 text-sm" />
-                  <input value={newProdPrice} onChange={(e) => setNewProdPrice(e.target.value)} placeholder="PKR" type="number" className="rounded border px-2.5 py-1.5 text-sm" />
+              <div className="mb-5 space-y-3 rounded-2xl border border-[#e5dccb] bg-[#fcf9f3] p-4">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
+                  <div>
+                    <label className="mb-1 block text-[0.68rem] font-semibold uppercase tracking-[0.12em] text-[#6B4E23]">Product Name *</label>
+                    <input value={newProdName} onChange={(e) => setNewProdName(e.target.value)} placeholder="e.g. Argan Elixir" className="w-full rounded-lg border border-[#d9ccb6] bg-white px-3 py-1.5 text-sm" />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[0.68rem] font-semibold uppercase tracking-[0.12em] text-[#6B4E23]">Category</label>
+                    <select value={newProdCat} onChange={(e) => setNewProdCat(e.target.value)} className="w-full rounded-lg border border-[#d9ccb6] bg-white px-2.5 py-1.5 text-sm">
+                      {prodCats.map((c) => <option key={c} value={c}>{c}</option>)}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[0.68rem] font-semibold uppercase tracking-[0.12em] text-[#6B4E23]">Size / Volume</label>
+                    <input value={newProdSize} onChange={(e) => setNewProdSize(e.target.value)} placeholder="e.g. 50 ml" className="w-full rounded-lg border border-[#d9ccb6] bg-white px-3 py-1.5 text-sm" />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[0.68rem] font-semibold uppercase tracking-[0.12em] text-[#6B4E23]">Price (PKR)</label>
+                    <input value={newProdPrice} onChange={(e) => setNewProdPrice(e.target.value)} placeholder="e.g. 2500" type="number" className="w-full rounded-lg border border-[#d9ccb6] bg-white px-3 py-1.5 text-sm" />
+                  </div>
                 </div>
-                <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                  <input value={newProdImg} onChange={(e) => setNewProdImg(e.target.value)} placeholder="Image URL (optional)" className="rounded border px-2.5 py-1.5 text-sm sm:col-span-2" />
-                  <label className="flex cursor-pointer items-center justify-center rounded border border-[#120D09] bg-white px-3 py-1.5 text-xs font-medium hover:bg-[#EFE3CC]">
-                    {uploading ? 'Uploading…' : 'Upload Photo'}
-                    <input type="file" accept="image/*" className="hidden" onChange={async (e) => { const f = e.target.files?.[0]; if (f) { const u = await uploadToCloudinary(f); if (u) setNewProdImg(u); } }} />
-                  </label>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  <div className="sm:col-span-2">
+                    <label className="mb-1 block text-[0.68rem] font-semibold uppercase tracking-[0.12em] text-[#6B4E23]">Image URL (Optional)</label>
+                    <input value={newProdImg} onChange={(e) => setNewProdImg(e.target.value)} placeholder="Paste image link or upload" className="w-full rounded-lg border border-[#d9ccb6] bg-white px-3 py-1.5 text-sm" />
+                  </div>
+                  <div className="flex flex-col justify-end">
+                    <label className="flex cursor-pointer items-center justify-center rounded-lg border border-[#120D09] bg-white px-3 py-1.5 text-xs font-medium hover:bg-[#EFE3CC]">
+                      {uploading ? 'Uploading…' : 'Upload Photo'}
+                      <input type="file" accept="image/*" className="hidden" onChange={async (e) => { const f = e.target.files?.[0]; if (f) { const u = await uploadToCloudinary(f); if (u) setNewProdImg(u); } }} />
+                    </label>
+                  </div>
                 </div>
                 <div className="flex items-center justify-between pt-1">
                   {newProdImg ? <img src={newProdImg} alt="Preview" className="h-12 w-16 rounded object-cover" /> : <span className="text-xs text-slate-500">Manage product categories from Categories tab.</span>}
-                  <button onClick={addProduct} className="rounded bg-[#EBD39A] border border-[#C7A15E] px-4 py-1.5 text-sm font-semibold text-[#18120C] hover:bg-[#DEC07D]">+ Add Product</button>
+                  <button onClick={addProduct} className="rounded-lg border border-[#C7A15E] bg-[#EBD39A] px-4 py-1.5 text-sm font-semibold text-[#18120C] hover:bg-[#DEC07D]">+ Add Product</button>
                 </div>
               </div>
               <div className="space-y-2">
