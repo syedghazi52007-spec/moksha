@@ -109,8 +109,8 @@ export default function HeroPortal({ onBookNow }: HeroPortalProps) {
     'inline-flex items-center justify-center rounded-full border border-[#EBD39A]/60 bg-[#1D150D]/90 font-semibold uppercase tracking-[0.14em] text-[#FFF8EA] shadow-[0_8px_22px_rgba(0,0,0,0.45)] transition hover:border-[#EBD39A] hover:bg-[#2C2014] hover:text-[#EBD39A]';
 
   return (
-    <section ref={stageRef} id="top" className="relative h-[142svh] md:h-[165vh] bg-[#0A0806]">
-      <div className="sticky top-0 h-[100svh] w-full overflow-hidden bg-[#0A0806]">
+    <section ref={stageRef} id="top" className="relative h-[142svh] md:h-[165vh] bg-[#0E0A07] md:bg-[#0A0806]">
+      <div className="sticky top-0 h-[100svh] w-full overflow-hidden bg-[#0E0A07] md:bg-[#0A0806]">
         {/* ================= DESKTOP FULL-BLEED BACKGROUND VIDEO ================= */}
         <div
           ref={videoWrapRef}
@@ -148,36 +148,24 @@ export default function HeroPortal({ onBookNow }: HeroPortalProps) {
         {/* ================= HERO FOREGROUND (MOBILE STACK + DESKTOP OVERLAY) ================= */}
         <div
           ref={embedRef}
-          className="absolute inset-0 z-[4] flex flex-col items-center justify-center pt-[66px] pb-8 text-center md:justify-end md:px-5 md:pt-0 md:pb-7 will-change-transform"
+          className="absolute inset-0 z-[4] flex flex-col items-center justify-between pt-[64px] pb-5 text-center md:justify-end md:px-5 md:pt-0 md:pb-7 will-change-transform"
         >
-          {/* Mobile-only warm, slightly brightened ambient backdrop (desktop untouched!) */}
+          {/* Mobile-only unified deep dark brownish-espresso theme (matches Screenshot #2 seamlessly!) */}
           <div
             className="pointer-events-none absolute inset-0 -z-[2] md:hidden"
+            style={{ backgroundColor: '#0E0A07' }}
+          />
+          <div
+            className="pointer-events-none absolute inset-0 -z-[1] md:hidden"
             style={{
-              background: [
-                'radial-gradient(ellipse 92% 44% at 50% 34%, rgba(214,174,104,0.22) 0%, rgba(132,96,46,0.11) 48%, transparent 78%)',
-                'radial-gradient(ellipse 80% 32% at 50% 78%, rgba(196,154,84,0.12) 0%, transparent 72%)',
-                'linear-gradient(180deg, #0E0B08 0%, #17120C 42%, #120D08 75%, #0D0A07 100%)',
-              ].join(', '),
+              background:
+                'radial-gradient(ellipse 100% 55% at 50% 48%, rgba(92,62,28,0.14) 0%, rgba(44,30,16,0.08) 50%, transparent 80%)',
             }}
           />
 
-          {/* Mobile-only seamless blended video:
-              - contrast(1.12) crushes near-black video edge pixels to pure #000
-              - mix-blend-screen makes pure #000 100% transparent so NO rectangle/line ever shows
-              - brightness(1.18) saturate(1.10) makes portrait & golden elements bright & vivid
-              - Positive spacing below guarantees RIVER GARDEN · GUJRAT NEVER overlaps the video */}
-          <div className="relative flex w-full flex-col items-center md:hidden">
-            {/* Two-layer soft oval + bottom feather mask so portrait shoulders dissolve to 0% BEFORE the frame edge */}
-            <div
-              className="relative w-full"
-              style={{
-                maskImage:
-                  'radial-gradient(ellipse 76% 68% at 50% 44%, #000 40%, rgba(0,0,0,0.58) 64%, transparent 96%)',
-                WebkitMaskImage:
-                  'radial-gradient(ellipse 76% 68% at 50% 44%, #000 40%, rgba(0,0,0,0.58) 64%, transparent 96%)',
-              }}
-            >
+          {/* Clean full-width video — NO maskImage, NO mix-blend-screen, NO cutout/box */}
+          <div className="relative flex w-full flex-1 flex-col items-center justify-end pb-3 md:hidden">
+            <div className="relative w-full overflow-hidden">
               <video
                 autoPlay
                 muted
@@ -185,37 +173,36 @@ export default function HeroPortal({ onBookNow }: HeroPortalProps) {
                 playsInline
                 preload="metadata"
                 poster="/assets/hero_poster.jpg"
-                className="block h-auto w-full object-contain mix-blend-screen"
-                style={{
-                  filter: 'contrast(1.14) brightness(1.18) saturate(1.08)',
-                  maskImage:
-                    'linear-gradient(to bottom, transparent 0%, #000 14%, #000 60%, rgba(0,0,0,0.50) 76%, rgba(0,0,0,0.14) 88%, transparent 96%)',
-                  WebkitMaskImage:
-                    'linear-gradient(to bottom, transparent 0%, #000 14%, #000 60%, rgba(0,0,0,0.50) 76%, rgba(0,0,0,0.14) 88%, transparent 96%)',
-                }}
+                className="block h-auto w-full object-contain"
               >
                 <source src="/assets/hero_1080p.mp4" type="video/mp4" />
               </video>
-              {/* Soft warm skin-toned mist bridging shoulders smoothly into the espresso-gold canvas */}
+              {/* Soft matching deep-espresso edge melts (top & bottom) — zero hard cut line */}
               <div
-                className="pointer-events-none absolute inset-x-0 bottom-0 h-20"
-                style={{
-                  background:
-                    'linear-gradient(to bottom, transparent 0%, rgba(168,118,68,0.10) 38%, rgba(22,16,10,0.72) 78%, rgba(18,13,8,0.98) 100%)',
-                }}
+                className="pointer-events-none absolute inset-x-0 top-0 h-10"
+                style={{ background: 'linear-gradient(to bottom, #0E0A07 0%, transparent 100%)' }}
+              />
+              <div
+                className="pointer-events-none absolute inset-x-0 bottom-0 h-16"
+                style={{ background: 'linear-gradient(to top, #0E0A07 0%, rgba(14,10,7,0.55) 45%, transparent 100%)' }}
+              />
+              {/* Subtle warm brownish film unifying video & background into one tone */}
+              <div
+                className="pointer-events-none absolute inset-0"
+                style={{ background: 'rgba(66,44,20,0.06)' }}
               />
             </div>
 
-            {/* Clean lotus divider safely BELOW the video (zero overlap!) */}
-            <div className="mt-5 mb-3 flex items-center gap-3 opacity-90">
-              <span className="h-px w-10 bg-gradient-to-r from-transparent to-[#EBD39A]/65" />
+            {/* Clean lotus divider safely below the video */}
+            <div className="mt-2.5 flex items-center gap-3 opacity-85">
+              <span className="h-px w-10 bg-gradient-to-r from-transparent to-[#EBD39A]/60" />
               <img
                 src="/favicon-96x96.png"
                 alt=""
                 aria-hidden="true"
-                className="h-6 w-6 rounded-full border border-[#EBD39A]/55 object-cover shadow-[0_0_12px_rgba(235,211,154,0.3)]"
+                className="h-6 w-6 rounded-full border border-[#EBD39A]/50 object-cover"
               />
-              <span className="h-px w-10 bg-gradient-to-l from-transparent to-[#EBD39A]/65" />
+              <span className="h-px w-10 bg-gradient-to-l from-transparent to-[#EBD39A]/60" />
             </div>
           </div>
 
