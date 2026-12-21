@@ -1,4 +1,4 @@
-import { formatPKR, getTodayPKT, isAuthed, json, normalizePKPhone, SEED_BOOKINGS, SEED_PACKAGES, SEED_SERVICES, waLink } from '../../_lib/helpers.js';
+import { formatDateDMY, formatPKR, getTodayPKT, isAuthed, json, normalizePKPhone, SEED_BOOKINGS, SEED_PACKAGES, SEED_SERVICES, waLink } from '../../_lib/helpers.js';
 
 const TIME_RE = /^(\d{1,2}):(\d{2})$/;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -189,7 +189,7 @@ export async function onRequestPost({ request, env }) {
 Your ${source.toUpperCase()} booking at *Moksha by Adeela* is registered.
 
 *TOKEN:* ${token_code}
-*Date:* ${booking_date}
+*Date:* ${formatDateDMY(booking_date)}
 ${start && end ? `*Time Slot:* ${start} – ${end}
 ` : ''}*Total:* ${formatPKR(total_pkr)}
 

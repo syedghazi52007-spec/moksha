@@ -27,3 +27,10 @@ export function normalizePKPhone(phone: string): string {
 export function waLink(message: string, phone: string = SALON_WHATSAPP): string {
   return `https://wa.me/${normalizePKPhone(phone) || SALON_WHATSAPP}?text=${encodeURIComponent(message)}`;
 }
+
+export function formatDateDMY(dateStr?: string | null): string {
+  const s = String(dateStr || '').trim();
+  const m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (m) return `${m[3]}-${m[2]}-${m[1]}`;
+  return s;
+}

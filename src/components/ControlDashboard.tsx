@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { formatPKR, getTodayPKT, waLink } from '@/lib/format';
+import { formatDateDMY, formatPKR, getTodayPKT, waLink } from '@/lib/format';
 import type { BookingRecord, BookingStatus, BridalPackage, ProductItem, ServiceItem } from '@/lib/types';
 
 type Tab = 'overview' | 'schedule' | 'queue' | 'orders' | 'packages' | 'staff' | 'gallery' | 'categories' | 'services' | 'products' | 'settings';
@@ -656,7 +656,7 @@ export default function ControlDashboard() {
       `Your appointment at *Moksha by Adeela* is *${statusLabel}*.`,
       '',
       `*TOKEN:* ${b.token_code}`,
-      `*Date:* ${b.booking_date}`,
+      `*Date:* ${formatDateDMY(b.booking_date)}`,
       `*Time Slot:* ${windowText}`,
       b.preferred_artist ? `*Artist:* ${b.preferred_artist}` : '',
       '',
@@ -1330,7 +1330,7 @@ export default function ControlDashboard() {
                               </div>
                             </td>
                             <td className="px-4 py-3">
-                              <div className="text-[0.78rem] font-medium text-[#3F3629]">{b.booking_date}</div>
+                              <div className="text-[0.78rem] font-medium text-[#3F3629]">{formatDateDMY(b.booking_date)}</div>
                               <div className={`text-[0.72rem] ${hasAllotted ? 'text-[#2F5E39]' : 'text-[#8A6D43]'}`}>
                                 {hasAllotted
                                   ? `${fmtHHMM12(b.assigned_window_start)} – ${fmtHHMM12(b.assigned_window_end)}`
@@ -1373,7 +1373,7 @@ export default function ControlDashboard() {
               ) : (
                 <div className="rounded-xl border border-dashed border-[#DDD8CE] bg-[#FAF9F6] px-4 py-10 text-center">
                   <p className="text-[0.86rem] text-[#6B6356]">
-                    No bookings match this filter{queueDateMode === 'today' ? ` for today (${todayPKT})` : ''}.
+                    No bookings match this filter{queueDateMode === 'today' ? ` for today (${formatDateDMY(todayPKT)})` : ''}.
                   </p>
                   {queueDateMode === 'today' && bookings.length > 0 && (
                     <button
@@ -1434,7 +1434,7 @@ export default function ControlDashboard() {
                         </div>
                         <div>
                           <div className="text-[0.64rem] font-semibold uppercase tracking-[0.1em] text-[#7A7164]">Date</div>
-                          <div className="mt-0.5 font-medium text-[#1C1915]">{b.booking_date}</div>
+                          <div className="mt-0.5 font-medium text-[#1C1915]">{formatDateDMY(b.booking_date)}</div>
                         </div>
                         <div>
                           <div className="text-[0.64rem] font-semibold uppercase tracking-[0.1em] text-[#7A7164]">Assigned Slot</div>
@@ -1566,7 +1566,7 @@ export default function ControlDashboard() {
                         return (
                           <div className="moksha-pop rounded-xl border border-[#E5CACA] bg-[#FAF2F2] p-3 text-[0.76rem] text-[#7D3232]">
                             <div className="font-semibold">
-                              Slot conflict detected on {b.booking_date}
+                              Slot conflict detected on {formatDateDMY(b.booking_date)}
                             </div>
                             <ul className="mt-1 space-y-0.5 text-[0.74rem]">
                               {activeConflicts.map((c) => (
@@ -1594,7 +1594,7 @@ export default function ControlDashboard() {
                       {free.length > 0 && (
                         <div>
                           <div className="mb-1.5 text-[0.68rem] font-semibold uppercase tracking-[0.08em] text-[#7A7164]">
-                            Free Windows on {b.booking_date}
+                            Free Windows on {formatDateDMY(b.booking_date)}
                           </div>
                           <div className="flex flex-wrap gap-1.5">
                             {free.map((fw) => (
@@ -1852,7 +1852,7 @@ export default function ControlDashboard() {
 
                     {activeWiConflicts.length > 0 && (
                       <div className="moksha-pop rounded-xl border border-[#E5CACA] bg-[#FAF2F2] p-3 text-[0.76rem] text-[#7D3232]">
-                        <div className="font-semibold">Conflict detected on {wiDate}</div>
+                        <div className="font-semibold">Conflict detected on {formatDateDMY(wiDate)}</div>
                         <ul className="mt-1 space-y-0.5 text-[0.73rem]">
                           {activeWiConflicts.map((c) => (
                             <li key={c.id}>
@@ -2055,7 +2055,7 @@ export default function ControlDashboard() {
               {sortedOrderDates.length ? sortedOrderDates.map((d) => (
                 <div key={d} className="mb-5">
                   <div className="mb-2 flex items-center justify-between rounded-lg bg-[#F5E8CE] px-3.5 py-2 text-xs font-semibold uppercase tracking-[0.12em] text-[#6B4E23]">
-                    <span>{d}</span>
+                    <span>{formatDateDMY(d)}</span>
                     <span>{ordersByDate[d].length} Order{ordersByDate[d].length > 1 ? 's' : ''}</span>
                   </div>
                   <div className="space-y-2.5">

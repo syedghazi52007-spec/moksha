@@ -1,4 +1,5 @@
 'use client';
+import { formatDateDMY } from '@/lib/format';
 
 import { useCallback, useEffect, useState } from 'react';
 import type { TrackResponse } from '@/lib/types';
@@ -133,7 +134,7 @@ export default function TokenTrackerSection({ externalToken }: TokenTrackerSecti
                   {data.booking.token_code}
                 </div>
                 <div className="mt-1 text-[0.84rem] text-[#F4E9D6]/80">
-                  {data.booking.client_name} · Window: {data.window_label}
+                  {data.booking.client_name} · {formatDateDMY(data.booking.booking_date)} · Window: {data.window_label}
                 </div>
                 <div className="mt-4 grid grid-cols-3 gap-2.5">
                   <div className="rounded-xl bg-[#1D1610] p-2.5 text-center">

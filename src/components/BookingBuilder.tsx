@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { formatPKR, getTodayPKT } from '@/lib/format';
+import { formatDateDMY, formatPKR, getTodayPKT } from '@/lib/format';
 import type { BridalPackage, ServiceItem } from '@/lib/types';
 
 interface BookingBuilderProps {
@@ -518,7 +518,7 @@ export default function BookingBuilder({
                       Request Received
                     </div>
                     <p className="mx-auto mt-1.5 max-w-[380px] text-[0.84rem] leading-relaxed text-[#F2E6D2]/90">
-                      Soon you&apos;ll get an update on WhatsApp confirming your appointment and exact time slot for <strong>{date}</strong>.
+                      Soon you&apos;ll get an update on WhatsApp confirming your appointment and exact time slot for <strong>{formatDateDMY(date)}</strong>.
                     </p>
                     <div className="mx-auto mt-4 flex max-w-[340px] items-center justify-between gap-2 rounded-xl border border-[#CFA660]/40 bg-[#1B140E] px-4 py-3">
                       <div className="text-left">
@@ -659,7 +659,7 @@ export default function BookingBuilder({
                       {slotPickerOpen && avail?.open !== false && (
                         <div className="mt-2 rounded-xl border border-ink/10 bg-[#FAF8F4] p-3.5 text-[0.76rem]">
                           <div className="mb-2 flex flex-wrap items-center justify-between gap-1 text-muted">
-                            <span>{date} · {avail?.hours || '11:00 AM – 7:30 PM'} PKT</span>
+                            <span>{formatDateDMY(date)} · {avail?.hours || '11:00 AM – 7:30 PM'} PKT</span>
                             {avail?.active_bookings ? (
                               <span>{avail.active_bookings} active booking{avail.active_bookings === 1 ? '' : 's'}</span>
                             ) : null}

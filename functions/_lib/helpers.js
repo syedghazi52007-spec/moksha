@@ -187,3 +187,10 @@ export async function logSecurityEvent(env, action, detail = '', request = null)
 
 export const DEFAULT_SERVICE_CATEGORIES = ['Hair', 'Makeup', 'Aesthetics', 'Nails', 'Mehendi'];
 export const DEFAULT_PRODUCT_CATEGORIES = ['Hair', 'Skin', 'Makeup', 'Nails'];
+
+export function formatDateDMY(dateStr) {
+  const s = String(dateStr || '').trim();
+  const m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (m) return `${m[3]}-${m[2]}-${m[1]}`;
+  return s;
+}
