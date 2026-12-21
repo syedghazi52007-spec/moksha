@@ -367,6 +367,21 @@ export default function ControlDashboard() {
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
   const [slotConflicts, setSlotConflicts] = useState<{ id: number; token_code: string; client_name: string; assigned_window_start: string; assigned_window_end: string }[]>([]);
   const [lastSyncedAt, setLastSyncedAt] = useState<string>('');
+  const [walkInOpen, setWalkInOpen] = useState(false);
+  const [wiSource, setWiSource] = useState<'walkin' | 'vip'>('walkin');
+  const [wiName, setWiName] = useState('');
+  const [wiPhone, setWiPhone] = useState('');
+  const [wiDate, setWiDate] = useState(() => getTodayPKT());
+  const [wiArtist, setWiArtist] = useState('Any Senior Artist');
+  const [wiStatus, setWiStatus] = useState<'waiting' | 'in_chair' | 'confirmed'>('waiting');
+  const [wiStart, setWiStart] = useState('');
+  const [wiEnd, setWiEnd] = useState('');
+  const [wiPkgIds, setWiPkgIds] = useState<number[]>([]);
+  const [wiSvcIds, setWiSvcIds] = useState<number[]>([]);
+  const [wiNote, setWiNote] = useState('');
+  const [wiSubmitting, setWiSubmitting] = useState(false);
+  const [wiError, setWiError] = useState('');
+  const [wiConflicts, setWiConflicts] = useState<{ id: number; token_code: string; client_name: string; assigned_window_start: string; assigned_window_end: string }[]>([]);
   const [staffList, setStaffList] = useState<{ name: string; role: string; active: boolean }[]>([
     { name: 'Adeela', role: 'Lead Bridal Artist', active: true },
     { name: 'Sana', role: 'Hair & Keratin', active: true },
@@ -518,6 +533,72 @@ export default function ControlDashboard() {
       loadAll();
     } else {
       flash('Could not delete booking.');
+    }
+  }
+
+  function openWalkInModal(defaultDate?: string) {
+    setWiSource('walkin');
+    setWiName('');
+    setWiPhone('');
+    setWiDate(defaultDate || getTodayPKT());
+    setWiArtist('Any Senior Artist');
+    setWiStatus('waiting');
+    setWiStart('');
+    setWiEnd('');
+    setWiPkgIds([]);
+    setWiSvcIds([]);
+    setWiNote('');
+    setWiError('');
+    setWiConflicts([]);
+    setWalkInOpen(true);
+  }
+
+  async function submitWalkIn(resolveAction?: 'unslot_conflicts') {
+    setWiError('');
+    if (!wiName.trim()) { setWiError('Client name is required.'); return; }
+    if (!wiPkgIds.length && !wiSvcIds.length) { setWiError('Select at least 1 package or service.'); return; }
+    if ((wiStart || wiEnd) && (!wiStart || !wiEnd || wiStart >= wiEnd)) {
+      setWiError('Provide both start and end time (end must be after start).');
+      return;
+    }
+    setWiSubmitting(true);
+    try {
+      const res = await fetch('/api/control/queue', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          client_name: wiName.trim(),
+          client_phone: wiPhone.trim(),
+          booking_date: wiDate,
+          source: wiSource,
+          status: wiStatus,
+          preferred_artist: wiArtist,
+          package_ids: wiPkgIds,
+          service_ids: wiSvcIds,
+          assigned_window_start: wiStart || null,
+          assigned_window_end: wiEnd || null,
+          custom_note: wiNote.trim(),
+          resolve_action: resolveAction,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 409 && data?.code === 'SLOT_CONFLICT') {
+        setWiConflicts(data.conflicts || []);
+        setWiError('Time slot conflicts with an existing booking. Resolve below or pick a free window.');
+        return;
+      }
+      if (!res.ok) {
+        setWiError(data?.error || 'Could not add walk-in booking.');
+        return;
+      }
+      setWalkInOpen(false);
+      setWiConflicts([]);
+      flash(`Walk-In added: ${data.booking?.token_code || ''} (${wiName.trim()}).`);
+      loadAll();
+    } catch {
+      setWiError('Network error. Please try again.');
+    } finally {
+      setWiSubmitting(false);
     }
   }
 
@@ -996,6 +1077,13 @@ export default function ControlDashboard() {
                 <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
+                    onClick={() => openWalkInModal(scheduleDate)}
+                    className="rounded-lg bg-[#18120C] px-3.5 py-1.5 text-[0.76rem] font-semibold text-[#F1DDB0] hover:bg-[#2c2116]"
+                  >
+                    + Add Walk-In
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => setScheduleDate(todayPKT)}
                     className={`rounded-lg border px-3 py-1.5 text-[0.78rem] font-medium transition ${
                       scheduleDate === todayPKT
@@ -1125,6 +1213,13 @@ export default function ControlDashboard() {
                 <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
+                    onClick={() => openWalkInModal(queueDateMode === 'custom' ? queueCustomDate : todayPKT)}
+                    className="rounded-lg bg-[#18120C] px-3.5 py-1.5 text-[0.74rem] font-semibold text-[#F1DDB0] hover:bg-[#2c2116]"
+                  >
+                    + Add Walk-In
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => loadAll()}
                     className="rounded-lg border border-[#DDD8CE] bg-white px-3 py-1.5 text-[0.74rem] font-medium text-[#4A443B] hover:bg-[#F5F4F0]"
                   >
@@ -1217,6 +1312,16 @@ export default function ControlDashboard() {
                             <td className="px-4 py-3">
                               <div className="flex flex-wrap items-center gap-1.5">
                                 <span className="font-medium text-[#1C1915]">{b.client_name}</span>
+                                {b.source === 'walkin' && (
+                                  <span className="rounded border border-[#C9D3DC] bg-[#F1F5F8] px-1.5 py-0.5 text-[0.6rem] font-semibold uppercase tracking-[0.08em] text-[#35506A]">
+                                    Walk-In
+                                  </span>
+                                )}
+                                {b.source === 'vip' && (
+                                  <span className="rounded border border-[#C7A15E] bg-[#18120C] px-1.5 py-0.5 text-[0.6rem] font-semibold uppercase tracking-[0.08em] text-[#F1DDB0]">
+                                    VIP
+                                  </span>
+                                )}
                                 {hasPkg && (
                                   <span className="rounded border border-[#D5C39F] bg-[#FAF4E8] px-1.5 py-0.5 text-[0.6rem] font-semibold uppercase tracking-[0.08em] text-[#6E5220]">
                                     Package
@@ -1538,6 +1643,267 @@ export default function ControlDashboard() {
                       </div>
                     </div>
                   )}
+                </div>
+              </div>
+            );
+          })()}
+
+          {walkInOpen && (() => {
+            const wiDayAll = bookings.filter((x) => x.booking_date === wiDate && !['cancelled', 'expired', 'no_show'].includes(x.status));
+            const wiFree = computeDayWindows(wiDayAll, salonOpenTime, salonCloseTime).free;
+            const wiPkgTotal = packages.filter((p) => wiPkgIds.includes(p.id)).reduce((s, p) => s + Number(p.base_price_pkr || 0), 0);
+            const wiSvcTotal = services.filter((s) => wiSvcIds.includes(s.id)).reduce((s, x) => s + Number(x.price_pkr || 0), 0);
+            const wiDiscount = wiSvcIds.length >= 3 ? Math.round(wiSvcTotal * 0.1) : 0;
+            const wiGrandTotal = wiPkgTotal + wiSvcTotal - wiDiscount;
+            const sm = slotToMin(wiStart);
+            const em = slotToMin(wiEnd);
+            const wiLiveOverlaps = sm !== null && em !== null && em > sm
+              ? wiDayAll.filter((other) => {
+                  const os = slotToMin(other.assigned_window_start);
+                  const oe = slotToMin(other.assigned_window_end);
+                  return os !== null && oe !== null && sm < oe && em > os;
+                })
+              : [];
+            const activeWiConflicts = wiConflicts.length ? wiConflicts : wiLiveOverlaps;
+            return (
+              <div
+                className="fixed inset-0 z-50 flex items-end justify-center bg-black/55 p-0 backdrop-blur-[2px] sm:items-center sm:p-4"
+                onClick={() => setWalkInOpen(false)}
+              >
+                <div
+                  className="moksha-pop max-h-[92vh] w-full max-w-[600px] overflow-y-auto rounded-t-2xl border border-[#E5E1D8] bg-white p-5 shadow-2xl sm:rounded-2xl sm:p-6"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <div className="flex items-start justify-between gap-3 border-b border-[#EDE9E1] pb-3">
+                    <div>
+                      <div className="text-[0.64rem] font-semibold uppercase tracking-[0.14em] text-[#7A7164]">
+                        In-Person Queue Entry
+                      </div>
+                      <h3 className="mt-0.5 font-serif text-[1.45rem] text-[#18120C]">Add Walk-In / VIP Booking</h3>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setWalkInOpen(false)}
+                      className="rounded-lg border border-[#E5E1D8] px-2.5 py-1 text-sm text-[#6B6356]"
+                    >
+                      ×
+                    </button>
+                  </div>
+
+                  <div className="mt-4 space-y-3.5 text-[0.82rem]">
+                    <div className="flex gap-2">
+                      {(['walkin', 'vip'] as const).map((srcType) => (
+                        <button
+                          key={srcType}
+                          type="button"
+                          onClick={() => setWiSource(srcType)}
+                          className={`rounded-lg px-3.5 py-1.5 text-[0.76rem] font-semibold uppercase tracking-[0.08em] ${
+                            wiSource === srcType
+                              ? 'bg-[#18120C] text-[#F1DDB0]'
+                              : 'border border-[#DDD8CE] bg-white text-[#5A5348]'
+                          }`}
+                        >
+                          {srcType === 'walkin' ? 'Walk-In' : 'VIP'}
+                        </button>
+                      ))}
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <label className="flex flex-col text-[0.68rem] font-semibold uppercase tracking-[0.08em] text-[#7A7164]">
+                        Client Name *
+                        <input
+                          value={wiName}
+                          onChange={(e) => setWiName(e.target.value)}
+                          placeholder="e.g. Sana Malik"
+                          className="mt-1 rounded-lg border border-[#DDD8CE] px-3 py-2 text-[0.86rem] text-[#1C1915]"
+                        />
+                      </label>
+                      <label className="flex flex-col text-[0.68rem] font-semibold uppercase tracking-[0.08em] text-[#7A7164]">
+                        WhatsApp Phone (Optional)
+                        <input
+                          value={wiPhone}
+                          onChange={(e) => setWiPhone(e.target.value)}
+                          placeholder="03XX-XXXXXXX"
+                          className="mt-1 rounded-lg border border-[#DDD8CE] px-3 py-2 text-[0.86rem] text-[#1C1915]"
+                        />
+                      </label>
+                      <label className="flex flex-col text-[0.68rem] font-semibold uppercase tracking-[0.08em] text-[#7A7164]">
+                        Booking Date
+                        <input
+                          type="date"
+                          value={wiDate}
+                          onChange={(e) => { setWiDate(e.target.value); setWiConflicts([]); }}
+                          className="mt-1 rounded-lg border border-[#DDD8CE] px-3 py-2 text-[0.86rem] text-[#1C1915]"
+                        />
+                      </label>
+                      <label className="flex flex-col text-[0.68rem] font-semibold uppercase tracking-[0.08em] text-[#7A7164]">
+                        Status
+                        <select
+                          value={wiStatus}
+                          onChange={(e) => setWiStatus(e.target.value as 'waiting' | 'in_chair' | 'confirmed')}
+                          className="mt-1 rounded-lg border border-[#DDD8CE] bg-white px-3 py-2 text-[0.86rem] text-[#1C1915]"
+                        >
+                          <option value="waiting">waiting (in lounge)</option>
+                          <option value="in_chair">in chair (started)</option>
+                          <option value="confirmed">confirmed (later slot)</option>
+                        </select>
+                      </label>
+                    </div>
+
+                    <label className="flex flex-col text-[0.68rem] font-semibold uppercase tracking-[0.08em] text-[#7A7164]">
+                      Assigned Artist
+                      <select
+                        value={wiArtist}
+                        onChange={(e) => setWiArtist(e.target.value)}
+                        className="mt-1 rounded-lg border border-[#DDD8CE] bg-white px-3 py-2 text-[0.86rem] text-[#1C1915]"
+                      >
+                        <option value="Any Senior Artist">Any Senior Artist</option>
+                        {staffList.filter((s) => s.active !== false && s.name?.trim()).map((s) => {
+                          const label = s.role ? `${s.name} (${s.role})` : s.name;
+                          return <option key={label} value={label}>{label}</option>;
+                        })}
+                      </select>
+                    </label>
+
+                    <div className="rounded-xl border border-[#EDE9E1] bg-[#FAF9F6] p-3">
+                      <div className="mb-1.5 text-[0.68rem] font-semibold uppercase tracking-[0.08em] text-[#7A7164]">
+                        Select Packages (Optional)
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {packages.map((p) => {
+                          const active = wiPkgIds.includes(p.id);
+                          return (
+                            <button
+                              key={p.id}
+                              type="button"
+                              onClick={() => setWiPkgIds((prev) => active ? prev.filter((x) => x !== p.id) : [...prev, p.id])}
+                              className={`rounded-full px-3 py-1 text-[0.72rem] font-medium ${
+                                active
+                                  ? 'bg-[#18120C] text-[#F1DDB0]'
+                                  : 'border border-[#DDD8CE] bg-white text-[#3F3629]'
+                              }`}
+                            >
+                              {p.name} · {formatPKR(p.base_price_pkr)}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      <div className="mb-1.5 mt-3 text-[0.68rem] font-semibold uppercase tracking-[0.08em] text-[#7A7164]">
+                        Select Services (Optional)
+                      </div>
+                      <div className="flex max-h-[140px] flex-wrap gap-1.5 overflow-y-auto">
+                        {services.map((s) => {
+                          const active = wiSvcIds.includes(s.id);
+                          return (
+                            <button
+                              key={s.id}
+                              type="button"
+                              onClick={() => setWiSvcIds((prev) => active ? prev.filter((x) => x !== s.id) : [...prev, s.id])}
+                              className={`rounded-full px-3 py-1 text-[0.72rem] font-medium ${
+                                active
+                                  ? 'bg-[#18120C] text-[#F1DDB0]'
+                                  : 'border border-[#DDD8CE] bg-white text-[#3F3629]'
+                              }`}
+                            >
+                              {s.name} · {formatPKR(s.price_pkr)}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3">
+                      <label className="flex flex-col text-[0.68rem] font-semibold uppercase tracking-[0.08em] text-[#7A7164]">
+                        Slot Start (Optional)
+                        <input
+                          type="time"
+                          value={wiStart}
+                          onChange={(e) => { setWiStart(e.target.value); setWiConflicts([]); }}
+                          className="mt-1 rounded-lg border border-[#DDD8CE] px-3 py-2 text-[0.86rem] text-[#1C1915]"
+                        />
+                      </label>
+                      <label className="flex flex-col text-[0.68rem] font-semibold uppercase tracking-[0.08em] text-[#7A7164]">
+                        Slot End (Optional)
+                        <input
+                          type="time"
+                          value={wiEnd}
+                          onChange={(e) => { setWiEnd(e.target.value); setWiConflicts([]); }}
+                          className="mt-1 rounded-lg border border-[#DDD8CE] px-3 py-2 text-[0.86rem] text-[#1C1915]"
+                        />
+                      </label>
+                    </div>
+
+                    {wiFree.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-[0.68rem] uppercase tracking-[0.08em] text-[#7A7164]">Free:</span>
+                        {wiFree.map((fw) => (
+                          <button
+                            key={fw.label}
+                            type="button"
+                            onClick={() => { setWiStart(fw.start); setWiEnd(fw.end); setWiConflicts([]); }}
+                            className="rounded-full border border-[#C7D9CA] bg-[#F2F7F3] px-2.5 py-0.5 text-[0.7rem] font-medium text-[#2F5E39]"
+                          >
+                            {fw.label}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+
+                    {activeWiConflicts.length > 0 && (
+                      <div className="moksha-pop rounded-xl border border-[#E5CACA] bg-[#FAF2F2] p-3 text-[0.76rem] text-[#7D3232]">
+                        <div className="font-semibold">Conflict detected on {wiDate}</div>
+                        <ul className="mt-1 space-y-0.5 text-[0.73rem]">
+                          {activeWiConflicts.map((c) => (
+                            <li key={c.id}>
+                              • <strong>{c.token_code}</strong> ({c.client_name}) — {fmtHHMM12(c.assigned_window_start)} – {fmtHHMM12(c.assigned_window_end)}
+                            </li>
+                          ))}
+                        </ul>
+                        <button
+                          type="button"
+                          onClick={() => submitWalkIn('unslot_conflicts')}
+                          className="mt-2 rounded-lg bg-[#7D3232] px-3 py-1.5 text-[0.72rem] font-semibold text-white"
+                        >
+                          Move Other to Unslotted &amp; Save Walk-In
+                        </button>
+                      </div>
+                    )}
+
+                    <input
+                      value={wiNote}
+                      onChange={(e) => setWiNote(e.target.value)}
+                      placeholder="Optional note (e.g. came with bride)"
+                      className="w-full rounded-lg border border-[#DDD8CE] px-3 py-2 text-[0.82rem]"
+                    />
+
+                    {wiError && <p className="text-[0.8rem] font-medium text-[#7D3232]">{wiError}</p>}
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#EDE9E1] pt-3">
+                      <div className="text-[0.82rem]">
+                        <span className="text-[#7A7164]">Est. Total: </span>
+                        <strong className="text-[1rem] text-[#18120C]">{formatPKR(wiGrandTotal)}</strong>
+                        {wiDiscount > 0 && <span className="ml-1.5 text-[0.7rem] text-[#2F5E39]">(10% bundle off)</span>}
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setWalkInOpen(false)}
+                          className="rounded-lg border border-[#DDD8CE] px-3.5 py-2 text-[0.78rem] font-medium text-[#5A5348]"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="button"
+                          disabled={wiSubmitting}
+                          onClick={() => submitWalkIn()}
+                          className="rounded-lg bg-[#18120C] px-4 py-2 text-[0.78rem] font-semibold text-[#F1DDB0] disabled:opacity-60"
+                        >
+                          {wiSubmitting ? 'Saving…' : 'Create Walk-In Token'}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
                 </div>
               </div>
             );
