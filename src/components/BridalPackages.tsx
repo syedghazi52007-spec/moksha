@@ -30,7 +30,7 @@ export default function BridalPackages({ packages, onSelectPackage }: BridalPack
           </p>
         </div>
 
-        <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
+        <div className="spotlight-group grid grid-cols-1 gap-6 md:grid-cols-3">
           {packages.map((p, idx) => {
             const featured = idx === 0;
             const steps = p.summary
@@ -41,7 +41,7 @@ export default function BridalPackages({ packages, onSelectPackage }: BridalPack
             return (
               <article
                 key={p.id}
-                className={`relative flex flex-col gap-4 rounded-[24px] p-7 transition duration-200 hover:-translate-y-1.5 ${
+                className={`spot-item relative flex flex-col gap-4 rounded-[24px] p-7 ${
                   featured
                     ? 'border border-[#CFA660]/55 bg-gradient-to-b from-[#211912] to-[#110D08] text-[#FAF2E4] shadow-[0_24px_54px_rgba(16,11,6,0.38)]'
                     : 'border border-[#A98443]/30 bg-[#FCF7EF] text-[#18120C] shadow-[0_14px_34px_rgba(74,52,26,0.12)]'

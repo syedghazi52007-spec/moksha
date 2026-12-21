@@ -49,8 +49,8 @@ export default function CartDrawer({
           phone,
           address,
           items: items.map((i) => ({
+            id: i.product.id,
             name: i.product.name,
-            price_pkr: i.product.price_pkr,
             qty: i.qty,
           })),
         }),

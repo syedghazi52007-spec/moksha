@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { formatPKR } from '@/lib/format';
 import type { ProductItem, ServiceItem } from '@/lib/types';
 
@@ -36,8 +36,26 @@ export default function ScrollShelf({
   const scrollerRef = useRef<HTMLDivElement>(null);
   const barRef = useRef<HTMLDivElement>(null);
   const pctRef = useRef<HTMLSpanElement>(null);
+  const [activeCat, setActiveCat] = useState('All');
 
   const isDark = variant === 'dark';
+
+  const categories = useMemo(() => {
+    const list = new Set<string>(['All']);
+    services?.forEach((s) => list.add(s.category));
+    products?.forEach((p) => list.add(p.category));
+    return Array.from(list);
+  }, [services, products]);
+
+  const shownServices = useMemo(
+    () => (activeCat === 'All' ? services : services?.filter((s) => s.category === activeCat)),
+    [services, activeCat]
+  );
+
+  const shownProducts = useMemo(
+    () => (activeCat === 'All' ? products : products?.filter((p) => p.category === activeCat)),
+    [products, activeCat]
+  );
 
   useEffect(() => {
     const el = scrollerRef.current;
@@ -50,6 +68,7 @@ export default function ScrollShelf({
       if (pctRef.current) pctRef.current.textContent = `${Math.round(pct * 100)}%`;
     };
 
+    el.scrollLeft = 0;
     updateBar();
     el.addEventListener('scroll', updateBar, { passive: true });
     window.addEventListener('resize', updateBar, { passive: true });
@@ -57,7 +76,7 @@ export default function ScrollShelf({
       el.removeEventListener('scroll', updateBar);
       window.removeEventListener('resize', updateBar);
     };
-  }, [services, products]);
+  }, [shownServices, shownProducts]);
 
   const slide = (dir: -1 | 1) => {
     const el = scrollerRef.current;
@@ -67,19 +86,19 @@ export default function ScrollShelf({
 
   return (
     <section id={id} className={`relative overflow-hidden py-16 md:py-24 ${bgClass}`}>
-      <div className="mx-auto mb-7 max-w-[1260px] px-5 md:px-14">
+      <div className="mx-auto mb-5 max-w-[1260px] px-5 md:px-14">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <div
               className={`text-[0.7rem] font-semibold uppercase tracking-[0.24em] ${
-                isDark ? 'text-[#EBD39A]' : 'text-[#8C6833]'
+                isDark ? 'text-[#EBD39A]' : 'text-[#7D5B2B]'
               }`}
             >
               {kicker}
             </div>
             <h2
               className={`mt-1 font-serif text-[clamp(2.1rem,3.8vw,3.15rem)] font-normal leading-[1.06] ${
-                isDark ? 'text-[#FFF7E8]' : 'text-[#18120C]'
+                isDark ? 'text-[#FFF7E8]' : 'text-[#150F0A]'
               }`}
             >
               {title}
@@ -89,7 +108,7 @@ export default function ScrollShelf({
           <div className="flex items-center gap-4">
             <p
               className={`hidden max-w-[340px] text-[0.88rem] leading-relaxed md:block ${
-                isDark ? 'text-[#E2D3BC]/75' : 'text-[#5D4C3A]'
+                isDark ? 'text-[#E2D3BC]/75' : 'text-[#52402F]'
               }`}
             >
               {note}
@@ -102,7 +121,7 @@ export default function ScrollShelf({
                 className={`flex h-10 w-10 items-center justify-center rounded-full border text-lg transition ${
                   isDark
                     ? 'border-[#CFA660]/45 bg-[#1D1610] text-[#EBD39A] hover:border-[#F1DDB0] hover:bg-[#2C2117]'
-                    : 'border-[#A98443]/40 bg-[#FBF6EE] text-[#18120C] hover:bg-[#18120C] hover:text-[#F1DDB0]'
+                    : 'border-[#18120C]/25 bg-[#FAF5EB] text-[#18120C] hover:bg-[#18120C] hover:text-[#F1DDB0]'
                 }`}
               >
                 ‹
@@ -114,7 +133,7 @@ export default function ScrollShelf({
                 className={`flex h-10 w-10 items-center justify-center rounded-full border text-lg transition ${
                   isDark
                     ? 'border-[#CFA660]/45 bg-[#1D1610] text-[#EBD39A] hover:border-[#F1DDB0] hover:bg-[#2C2117]'
-                    : 'border-[#A98443]/40 bg-[#FBF6EE] text-[#18120C] hover:bg-[#18120C] hover:text-[#F1DDB0]'
+                    : 'border-[#18120C]/25 bg-[#FAF5EB] text-[#18120C] hover:bg-[#18120C] hover:text-[#F1DDB0]'
                 }`}
               >
                 ›
@@ -122,19 +141,41 @@ export default function ScrollShelf({
             </div>
           </div>
         </div>
+
+        {/* Category-wise filter chips */}
+        {categories.length > 2 && (
+          <div className="mt-5 flex flex-wrap gap-2">
+            {categories.map((cat) => (
+              <button
+                key={cat}
+                type="button"
+                onClick={() => setActiveCat(cat)}
+                className={`rounded-full border px-4 py-1.5 text-[0.76rem] font-medium tracking-[0.04em] transition ${
+                  activeCat === cat
+                    ? 'border-[#150F0A] bg-[#150F0A] text-[#EBD39A]'
+                    : isDark
+                      ? 'border-[#CFA660]/35 bg-[#1A130D] text-[#EBD39A] hover:border-[#EBD39A]'
+                      : 'border-[#150F0A]/20 bg-[#FAF5EB]/90 text-[#150F0A] hover:border-[#150F0A]'
+                }`}
+              >
+                {cat}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
-      {/* Natural, zero-lag horizontal shelf — swipe, drag, wheel, or use arrows */}
+      {/* Natural horizontal shelf + dramatic zero-lag spotlight pop on hover */}
       <div
         ref={scrollerRef}
-        className="no-scrollbar mx-auto flex max-w-[1440px] gap-5 overflow-x-auto px-5 pb-6 pt-3 snap-x snap-mandatory md:px-14"
+        className="spotlight-group no-scrollbar mx-auto flex max-w-[1440px] gap-5 overflow-x-auto px-5 pb-10 pt-6 snap-x snap-mandatory md:px-14"
       >
-        {services?.map((s) => {
+        {shownServices?.map((s) => {
           const active = selectedServiceIds.includes(s.id);
           return (
             <article
               key={s.id}
-              className={`spot-card snap-start ${isDark ? 'spot-card-dark' : 'spot-card-warm'}`}
+              className={`spot-card spot-item snap-start ${isDark ? 'spot-card-dark' : 'spot-card-warm'}`}
             >
               <div className="relative aspect-[4/3] overflow-hidden bg-[#1D1610]">
                 <img
@@ -142,9 +183,9 @@ export default function ScrollShelf({
                   alt={s.name}
                   loading="lazy"
                   decoding="async"
-                  className="h-full w-full object-cover transition-transform duration-300 hover:scale-105"
+                  className="h-full w-full object-cover"
                 />
-                <span className="absolute left-3 top-3 rounded-full bg-[#110C08]/85 px-3 py-1 text-[0.64rem] font-semibold uppercase tracking-[0.14em] text-[#EBD39A]">
+                <span className="absolute left-3 top-3 rounded-full bg-[#110C08]/88 px-3 py-1 text-[0.64rem] font-semibold uppercase tracking-[0.14em] text-[#EBD39A]">
                   {s.category}
                 </span>
               </div>
@@ -176,7 +217,7 @@ export default function ScrollShelf({
                     onClick={() => onToggleService?.(s.id)}
                     className={`rounded-full border px-3.5 py-1.5 text-[0.68rem] font-semibold uppercase tracking-[0.08em] transition ${
                       active
-                        ? 'border-[#EBD39A] bg-[#EBD39A] text-[#110D08]'
+                        ? 'border-[#150F0A] bg-[#150F0A] text-[#EBD39A]'
                         : isDark
                           ? 'border-[#CFA660]/45 text-[#F6EFE2] hover:border-[#EBD39A] hover:bg-[#EBD39A] hover:text-[#110D08]'
                           : 'border-[#18120C]/25 text-[#18120C] hover:border-[#18120C] hover:bg-[#18120C] hover:text-[#EBD39A]'
@@ -190,10 +231,10 @@ export default function ScrollShelf({
           );
         })}
 
-        {products?.map((p) => (
+        {shownProducts?.map((p) => (
           <article
             key={p.id}
-            className={`spot-card snap-start ${isDark ? 'spot-card-dark' : 'spot-card-warm'}`}
+            className={`spot-card spot-item snap-start ${isDark ? 'spot-card-dark' : 'spot-card-warm'}`}
           >
             <div className="relative aspect-[4/3] overflow-hidden bg-[#1D1610]">
               <img
@@ -201,9 +242,9 @@ export default function ScrollShelf({
                 alt={p.name}
                 loading="lazy"
                 decoding="async"
-                className="h-full w-full object-cover transition-transform duration-300 hover:scale-105"
+                className="h-full w-full object-cover"
               />
-              <span className="absolute left-3 top-3 rounded-full bg-[#110C08]/85 px-3 py-1 text-[0.64rem] font-semibold uppercase tracking-[0.14em] text-[#EBD39A]">
+              <span className="absolute left-3 top-3 rounded-full bg-[#110C08]/88 px-3 py-1 text-[0.64rem] font-semibold uppercase tracking-[0.14em] text-[#EBD39A]">
                 {p.category} · {p.size_label}
               </span>
             </div>
@@ -242,10 +283,10 @@ export default function ScrollShelf({
         ))}
       </div>
 
-      <div className="mx-auto mt-2 flex max-w-[1260px] items-center gap-3.5 px-5 md:px-14">
+      <div className="mx-auto mt-1 flex max-w-[1260px] items-center gap-3.5 px-5 md:px-14">
         <span
           className={`whitespace-nowrap text-[0.68rem] uppercase tracking-[0.16em] ${
-            isDark ? 'text-[#D8C6AB]/70' : 'text-[#6A5743]'
+            isDark ? 'text-[#D8C6AB]/70' : 'text-[#5C4936]'
           }`}
         >
           {hint}
@@ -260,14 +301,14 @@ export default function ScrollShelf({
             className={`h-full w-0 transition-[width] duration-150 ${
               isDark
                 ? 'bg-gradient-to-r from-[#CFA660] to-[#F1DDB0]'
-                : 'bg-gradient-to-r from-[#A98443] to-[#18120C]'
+                : 'bg-gradient-to-r from-[#7D5B2B] to-[#18120C]'
             }`}
           />
         </div>
         <span
           ref={pctRef}
           className={`text-[0.68rem] uppercase tracking-[0.16em] ${
-            isDark ? 'text-[#EBD39A]' : 'text-[#6A5743]'
+            isDark ? 'text-[#EBD39A]' : 'text-[#5C4936]'
           }`}
         >
           0%

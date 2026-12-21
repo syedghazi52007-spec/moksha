@@ -109,3 +109,23 @@ body {
   -ms-overflow-style: none;
   scrollbar-width: none;
 }
+
+/* Dramatic zero-lag Spotlight Hover (NO slow CSS blur filter!) */
+.spotlight-group:hover .spot-item {
+  opacity: 0.42;
+  transform: scale(0.95);
+}
+.spotlight-group .spot-item {
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.24s ease,
+    box-shadow 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.24s ease;
+  will-change: transform, opacity;
+}
+.spotlight-group .spot-item:hover {
+  opacity: 1 !important;
+  transform: translateY(-14px) scale(1.07) !important;
+  z-index: 40;
+  border-color: #CFA660 !important;
+  box-shadow: 0 36px 72px rgba(10, 7, 4, 0.48), 0 0 0 1.5px #CFA660 !important;
+}

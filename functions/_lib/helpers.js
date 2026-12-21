@@ -120,3 +120,50 @@ export async function getAdminPasswordFromDB(env) {
   }
   return getAdminSecret(env);
 }
+
+export async function ensureExtraTables(env) {
+  if (!env?.DB) return;
+  try {
+    await env.DB.batch([
+      env.DB.prepare(`CREATE TABLE IF NOT EXISTS categories (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        kind TEXT NOT NULL CHECK (kind IN ('service','product')),
+        name TEXT NOT NULL,
+        sort_order INTEGER DEFAULT 0,
+        UNIQUE(kind, name)
+      )`),
+      env.DB.prepare(`CREATE TABLE IF NOT EXISTS orders (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        order_code TEXT UNIQUE NOT NULL,
+        customer_name TEXT NOT NULL,
+        customer_phone TEXT NOT NULL,
+        customer_address TEXT DEFAULT '',
+        items_json TEXT NOT NULL,
+        total_pkr INTEGER NOT NULL DEFAULT 0,
+        status TEXT NOT NULL DEFAULT 'pending',
+        created_at TEXT DEFAULT (datetime('now'))
+      )`),
+      env.DB.prepare(`CREATE TABLE IF NOT EXISTS security_logs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        action TEXT NOT NULL,
+        detail TEXT DEFAULT '',
+        ip TEXT DEFAULT '',
+        created_at TEXT DEFAULT (datetime('now'))
+      )`),
+    ]);
+  } catch {}
+}
+
+export async function logSecurityEvent(env, action, detail = '', request = null) {
+  if (!env?.DB) return;
+  try {
+    await ensureExtraTables(env);
+    const ip = request ? (request.headers.get('CF-Connecting-IP') || request.headers.get('X-Forwarded-For') || '') : '';
+    await env.DB.prepare('INSERT INTO security_logs (action, detail, ip) VALUES (?, ?, ?)')
+      .bind(String(action), String(detail).slice(0, 300), String(ip).slice(0, 64))
+      .run();
+  } catch {}
+}
+
+export const DEFAULT_SERVICE_CATEGORIES = ['Hair', 'Makeup', 'Aesthetics', 'Nails', 'Mehendi'];
+export const DEFAULT_PRODUCT_CATEGORIES = ['Hair', 'Skin', 'Makeup', 'Nails'];
