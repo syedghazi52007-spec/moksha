@@ -1,6 +1,31 @@
 User-agent: *
 Allow: /
 Disallow: /control
-Disallow: /api/control/
+Disallow: /api/
+
+User-agent: OAI-SearchBot
+Allow: /
+Disallow: /control
+Disallow: /api/
+
+User-agent: GPTBot
+Allow: /
+Disallow: /control
+Disallow: /api/
+
+User-agent: ClaudeBot
+Allow: /
+Disallow: /control
+Disallow: /api/
+
+User-agent: PerplexityBot
+Allow: /
+Disallow: /control
+Disallow: /api/
+
+User-agent: Google-Extended
+Allow: /
+Disallow: /control
+Disallow: /api/
 
 Sitemap: https://mokshabyaddela.pages.dev/sitemap.xml
