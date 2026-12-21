@@ -1,9 +1,15 @@
+import { checkRateLimit, checkSpamShield, looksLikeSpam, sanitizeText } from '../_lib/security.js';
 import { ensureExtraTables, formatPKR, json, logSecurityEvent, normalizePKPhone, SEED_PRODUCTS, waLink } from '../_lib/helpers.js';
 
 export async function onRequestPost({ request, env }) {
   try {
+    const limited = await checkRateLimit(env, request, 'order_ip', 5, 600);
+    if (limited) return limited;
     const body = await request.json();
-    const name = String(body.name || '').trim().slice(0, 120);
+    const spamHit = checkSpamShield(body);
+    if (spamHit) return spamHit;
+    const name = sanitizeText(body.name || '', 120);
+    if (looksLikeSpam(name)) return json({ error: 'Invalid name.' }, 400);
     const phone = normalizePKPhone(body.phone);
     const address = String(body.address || '').trim().slice(0, 300);
     const rawItems = Array.isArray(body.items) ? body.items : [];

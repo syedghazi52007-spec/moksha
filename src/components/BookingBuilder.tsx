@@ -59,6 +59,46 @@ export default function BookingBuilder({
     { name: 'Hira', role: 'Aesthetics & Nails', active: true },
   ]);
   const [copiedToken, setCopiedToken] = useState(false);
+  const [honeypot, setHoneypot] = useState('');
+  const [formLoadedAt, setFormLoadedAt] = useState<number>(() => Date.now());
+  const [idempotencyKey, setIdempotencyKey] = useState<string>('');
+  const [offlineQueuedMsg, setOfflineQueuedMsg] = useState('');
+
+  useEffect(() => {
+    const flushOfflineQueue = async () => {
+      try {
+        const raw = localStorage.getItem('moksha_offline_queue');
+        if (!raw) return;
+        const queue = JSON.parse(raw);
+        if (!Array.isArray(queue) || !queue.length) return;
+        const remaining = [];
+        for (const item of queue) {
+          try {
+            const res = await fetch('/api/bookings', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(item),
+            });
+            if (res.ok) {
+              const d = await res.json();
+              if (d?.booking?.token_code) {
+                setResult({ token: d.booking.token_code, waUrl: d.whatsapp_url });
+                onTokenCreated(d.booking.token_code);
+                setOfflineQueuedMsg('');
+              }
+            } else if (res.status >= 500) {
+              remaining.push(item);
+            }
+          } catch {
+            remaining.push(item);
+          }
+        }
+        localStorage.setItem('moksha_offline_queue', JSON.stringify(remaining));
+      } catch {}
+    };
+    window.addEventListener('online', flushOfflineQueue);
+    return () => window.removeEventListener('online', flushOfflineQueue);
+  }, [onTokenCreated]);
 
   useEffect(() => {
     fetch('/api/catalog')
@@ -110,7 +150,7 @@ export default function BookingBuilder({
   const hasAny = pickedPkgs.length > 0 || pickedSvcs.length > 0;
 
   useEffect(() => {
-    if (formOpen && hasAny) setModalOpen(true);
+    if (formOpen && hasAny) { setFormLoadedAt(Date.now()); setIdempotencyKey(typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `idem-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`); setModalOpen(true); }
   }, [formOpen, hasAny]);
 
   async function handleSubmit() {
@@ -145,6 +185,9 @@ export default function BookingBuilder({
           package_ids: selectedPackageIds,
           service_ids: selectedIds,
           preferred_slot: preferredSlot,
+          website_url: honeypot,
+          form_loaded_at: formLoadedAt,
+          idempotency_key: idempotencyKey,
         }),
       });
       const data = await res.json();
@@ -167,7 +210,26 @@ export default function BookingBuilder({
         onTokenCreated(tok);
       }
     } catch {
-      setErr('Network error. Please try again.');
+      try {
+        const payload = {
+          client_name: name,
+          client_phone: phone,
+          booking_date: date,
+          preferred_artist: artist,
+          package_ids: selectedPackageIds,
+          service_ids: selectedIds,
+          preferred_slot: preferredSlot,
+          website_url: honeypot,
+          form_loaded_at: formLoadedAt,
+          idempotency_key: idempotencyKey,
+        };
+        const raw = localStorage.getItem('moksha_offline_queue');
+        const q = raw ? JSON.parse(raw) : [];
+        localStorage.setItem('moksha_offline_queue', JSON.stringify([...(Array.isArray(q) ? q : []), payload].slice(-3)));
+        setOfflineQueuedMsg('Connection lost — your booking is safely saved offline and will auto-send once your internet is back!');
+      } catch {
+        setErr('Network error. Please check your connection and try again.');
+      }
     } finally {
       setSubmitting(false);
     }
@@ -472,6 +534,9 @@ export default function BookingBuilder({
                     onClick={() => {
                       setErr('');
                       setResult(null);
+                      setFormLoadedAt(Date.now());
+                      setIdempotencyKey(typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `idem-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
+                      setOfflineQueuedMsg('');
                       setModalOpen(true);
                     }}
                     className="btn-dark w-full px-6 py-3 text-[0.78rem] sm:w-auto"
@@ -759,6 +824,21 @@ export default function BookingBuilder({
                       </span>
                     </label>
 
+                    <input
+                      type="text"
+                      name="website_url"
+                      value={honeypot}
+                      onChange={(e) => setHoneypot(e.target.value)}
+                      tabIndex={-1}
+                      autoComplete="off"
+                      aria-hidden="true"
+                      style={{ position: 'absolute', left: '-9999px', width: 1, height: 1, opacity: 0 }}
+                    />
+                    {offlineQueuedMsg && (
+                      <p className="mt-2.5 rounded-lg border border-[#D5C39F] bg-[#FAF4E8] px-3 py-2 text-[0.8rem] font-medium text-[#6E5220]">
+                        {offlineQueuedMsg}
+                      </p>
+                    )}
                     {err && <p className="mt-2.5 text-[0.82rem] font-medium text-[#8c2d23]">{err}</p>}
 
                     <div className="mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between">

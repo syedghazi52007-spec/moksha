@@ -405,12 +405,22 @@ export default function ControlDashboard() {
   const seenIdsRef = useRef<Set<number> | null>(null);
 
   async function updateBookingStatus(id: number, status: BookingStatus) {
-    await fetch('/api/control/queue', {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id, status }),
-    });
-    loadAll();
+    const prevBookings = bookings;
+    setBookings((curr) => curr.map((b) => (b.id === id ? { ...b, status } : b)));
+    try {
+      const res = await fetch('/api/control/queue', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, status }),
+      });
+      if (!res.ok) {
+        setBookings(prevBookings);
+        flash('Could not update status — rolled back.');
+      }
+    } catch {
+      setBookings(prevBookings);
+      flash('Offline or network error — status change rolled back.');
+    }
   }
 
   async function allotBookingSlot(b: BookingRecord, start: string, end: string) {

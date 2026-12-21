@@ -1,3 +1,4 @@
+import { checkRateLimit } from '../../_lib/security.js';
 import { getTodayPKT, json, SEED_BOOKINGS } from '../../_lib/helpers.js';
 
 function fmt12(hhmm) {
@@ -17,6 +18,8 @@ function cutoffDatePKT(daysAgo = 3) {
 }
 
 export async function onRequestGet({ request, env }) {
+  const limited = await checkRateLimit(env, request, 'track_ip', 30, 60);
+  if (limited) return limited;
   const url = new URL(request.url);
   const token = (url.searchParams.get('token') || '').trim().toUpperCase();
   if (!token) return json({ found: false }, 400);

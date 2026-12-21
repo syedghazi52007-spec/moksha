@@ -1,3 +1,4 @@
+import { checkRateLimit, checkSpamShield, getIdempotentResult, looksLikeSpam, sanitizeText, saveIdempotentResult } from '../_lib/security.js';
 import { bumpDataVersion, formatDateDMY, formatPKR, getTodayPKT, isTuesdayPKT, json, normalizePKPhone, SEED_BOOKINGS, SEED_PACKAGES, SEED_SERVICES, waLink } from '../_lib/helpers.js';
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -17,8 +18,23 @@ function daysBetweenPKT(fromDate, toDate) {
 
 export async function onRequestPost({ request, env }) {
   try {
+    const ipLimited = await checkRateLimit(env, request, 'booking_ip', 6, 600);
+    if (ipLimited) return ipLimited;
+
     const body = await request.json();
-    const client_name = String(body.client_name || '').trim();
+    const spamHit = checkSpamShield(body);
+    if (spamHit) return spamHit;
+
+    const idempotencyKey = sanitizeText(body.idempotency_key || '', 64);
+    if (idempotencyKey) {
+      const cached = await getIdempotentResult(env, idempotencyKey);
+      if (cached) return json(cached, 200);
+    }
+
+    const client_name = sanitizeText(body.client_name || '', 80);
+    if (looksLikeSpam(client_name)) {
+      return json({ error: 'Please enter a valid name without links or spam text.' }, 400);
+    }
     const client_phone = normalizePKPhone(body.client_phone);
     const booking_date = String(body.booking_date || '').trim();
     const preferred_artist = String(body.preferred_artist || 'Any Senior Artist').trim();
@@ -37,6 +53,9 @@ export async function onRequestPost({ request, env }) {
     if (!client_name || client_phone.length < 10 || !isValidCalendarDate(booking_date)) {
       return json({ error: 'Name, valid WhatsApp phone, and valid date are required.' }, 400);
     }
+
+    const phoneLimited = await checkRateLimit(env, request, 'booking_phone', 3, 600, client_phone);
+    if (phoneLimited) return phoneLimited;
 
     const todayPKT = getTodayPKT();
     if (booking_date < todayPKT) {
@@ -199,7 +218,7 @@ export async function onRequestPost({ request, env }) {
     ].filter((l, i, a) => !(l === '' && a[i - 1] === ''));
     const whatsapp_url = waLink(waLines.join('\n'));
 
-    return json({
+    const responsePayload = {
       booking: {
         id: Date.now(),
         token_code,
@@ -217,7 +236,9 @@ export async function onRequestPost({ request, env }) {
         notes,
       },
       whatsapp_url,
-    }, 201);
+    };
+    if (idempotencyKey) await saveIdempotentResult(env, idempotencyKey, responsePayload);
+    return json(responsePayload, 201);
   } catch {
     return json({ error: 'Unable to submit booking.' }, 500);
   }
