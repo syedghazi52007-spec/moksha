@@ -219,7 +219,7 @@ export default function ControlDashboard() {
 
   const loadAll = useCallback(async () => {
     const [qRes, oRes, cRes, catRes, lRes, stRes, pkRes, glRes] = await Promise.all([
-      fetch('/api/control/queue'),
+      fetch('/api/control/queue', { cache: 'no-store' }),
       fetch('/api/control/orders'),
       fetch('/api/control/catalog'),
       fetch('/api/control/categories'),
@@ -238,6 +238,7 @@ export default function ControlDashboard() {
       }
       seenIdsRef.current = new Set(nextBookings.map((b) => b.id));
       setBookings(nextBookings);
+      setLastSyncedAt(new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }));
     }
     if (oRes.ok) setOrders((await oRes.json()).orders || []);
     if (cRes.ok) {
@@ -364,6 +365,8 @@ export default function ControlDashboard() {
   const [editingDetails, setEditingDetails] = useState(false);
   const [editStatusDraft, setEditStatusDraft] = useState<BookingStatus>('pending');
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
+  const [slotConflicts, setSlotConflicts] = useState<{ id: number; token_code: string; client_name: string; assigned_window_start: string; assigned_window_end: string }[]>([]);
+  const [lastSyncedAt, setLastSyncedAt] = useState<string>('');
   const [staffList, setStaffList] = useState<{ name: string; role: string; active: boolean }[]>([
     { name: 'Adeela', role: 'Lead Bridal Artist', active: true },
     { name: 'Sana', role: 'Hair & Keratin', active: true },
@@ -413,6 +416,7 @@ export default function ControlDashboard() {
     setActiveBookingId(b.id);
     setEditingDetails(startEditing);
     setEditStatusDraft(b.status);
+    setSlotConflicts([]);
     setSlotDrafts((prev) => ({
       ...prev,
       [b.id]: {
@@ -422,31 +426,52 @@ export default function ControlDashboard() {
     }));
   }
 
-  async function saveBookingDetails(b: BookingRecord) {
+  async function saveBookingDetails(b: BookingRecord, resolveAction?: 'unslot_conflicts' | 'clear_slot') {
     const start = slotDrafts[b.id]?.start ?? b.assigned_window_start ?? '';
     const end = slotDrafts[b.id]?.end ?? b.assigned_window_end ?? '';
-    if ((start || end) && (!start || !end || start >= end)) {
+    if (resolveAction !== 'clear_slot' && (start || end) && (!start || !end || start >= end)) {
       flash('Please provide both start and end time (end must be after start).');
       return;
     }
     const nextStatus: BookingStatus =
-      start && end && editStatusDraft === 'pending' ? 'confirmed' : editStatusDraft;
+      resolveAction === 'clear_slot'
+        ? 'pending'
+        : start && end && editStatusDraft === 'pending'
+          ? 'confirmed'
+          : editStatusDraft;
+
     const res = await fetch('/api/control/queue', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         id: b.id,
         status: nextStatus,
-        assigned_window_start: start || null,
-        assigned_window_end: end || null,
+        assigned_window_start: resolveAction === 'clear_slot' ? null : (start || null),
+        assigned_window_end: resolveAction === 'clear_slot' ? null : (end || null),
+        clear_slot: resolveAction === 'clear_slot',
+        resolve_action: resolveAction === 'unslot_conflicts' ? 'unslot_conflicts' : undefined,
       }),
     });
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 409 && data?.code === 'SLOT_CONFLICT') {
+      setSlotConflicts(data.conflicts || []);
+      flash('Time slot conflict detected — choose which booking to adjust.');
+      return;
+    }
     if (res.ok) {
-      flash(`Saved ${b.token_code}${start && end ? ` · ${fmtHHMM12(start)} – ${fmtHHMM12(end)}` : ''}.`);
+      setSlotConflicts([]);
+      if (resolveAction === 'clear_slot') {
+        setSlotDrafts((prev) => ({ ...prev, [b.id]: { start: '', end: '' } }));
+        flash(`Slot cleared for ${b.token_code}. Live availability updated.`);
+      } else if (resolveAction === 'unslot_conflicts') {
+        flash(`Conflict resolved — conflicting booking moved to unslotted and ${fmtHHMM12(start)} – ${fmtHHMM12(end)} assigned to ${b.token_code}.`);
+      } else {
+        flash(`Saved ${b.token_code}${start && end ? ` · ${fmtHHMM12(start)} – ${fmtHHMM12(end)}` : ''}.`);
+      }
       setEditingDetails(false);
       loadAll();
     } else {
-      flash('Could not save changes. Please try again.');
+      flash(data?.error || 'Could not save changes. Please try again.');
     }
   }
 
@@ -456,8 +481,13 @@ export default function ControlDashboard() {
       if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
         loadAll();
       }
-    }, 30000);
-    return () => clearInterval(id);
+    }, 10000);
+    const onFocus = () => loadAll();
+    window.addEventListener('focus', onFocus);
+    return () => {
+      clearInterval(id);
+      window.removeEventListener('focus', onFocus);
+    };
   }, [authed, loadAll]);
 
   async function saveStaffAndHours(nextStaff = staffList) {
@@ -822,8 +852,9 @@ export default function ControlDashboard() {
       <header className="sticky top-0 z-30 flex items-center justify-between border-b border-[#E5E1D8] bg-white/95 px-4 py-3 backdrop-blur sm:px-6">
         <div className="flex items-center gap-3">
           <strong className="font-serif text-[1.28rem] tracking-wide text-[#18120C]">Moksha Control</strong>
-          <span className="hidden rounded-md border border-[#E5E1D8] bg-[#FAF9F6] px-2 py-0.5 text-[0.62rem] font-semibold uppercase tracking-[0.12em] text-[#6B6356] sm:inline">
-            Tracking System
+          <span className="hidden items-center gap-1.5 rounded-full border border-[#C7D9CA] bg-[#F2F7F3] px-2.5 py-0.5 text-[0.62rem] font-semibold uppercase tracking-[0.1em] text-[#2F5E39] sm:inline-flex">
+            <span className="moksha-pulse-soft inline-block h-1.5 w-1.5 rounded-full bg-[#2F5E39]" />
+            Live Sync{lastSyncedAt ? ` · ${lastSyncedAt}` : ''}
           </span>
         </div>
         <div className="flex items-center gap-3 text-[0.8rem]">
@@ -1413,6 +1444,48 @@ export default function ControlDashboard() {
                         </label>
                       </div>
 
+                      {(() => {
+                        const sMin = slotToMin(draftStart);
+                        const eMin = slotToMin(draftEnd);
+                        const liveOverlaps =
+                          sMin !== null && eMin !== null && eMin > sMin && !['cancelled', 'expired', 'no_show'].includes(editStatusDraft)
+                            ? dayAll.filter((other) => {
+                                if (['cancelled', 'expired', 'no_show'].includes(other.status)) return false;
+                                const os = slotToMin(other.assigned_window_start);
+                                const oe = slotToMin(other.assigned_window_end);
+                                return os !== null && oe !== null && sMin < oe && eMin > os;
+                              })
+                            : [];
+                        const activeConflicts = slotConflicts.length ? slotConflicts : liveOverlaps;
+                        if (!activeConflicts.length) return null;
+                        return (
+                          <div className="moksha-pop rounded-xl border border-[#E5CACA] bg-[#FAF2F2] p-3 text-[0.76rem] text-[#7D3232]">
+                            <div className="font-semibold">
+                              Slot conflict detected on {b.booking_date}
+                            </div>
+                            <ul className="mt-1 space-y-0.5 text-[0.74rem]">
+                              {activeConflicts.map((c) => (
+                                <li key={c.id}>
+                                  • <strong>{c.token_code}</strong> ({c.client_name}) — {fmtHHMM12(c.assigned_window_start)} – {fmtHHMM12(c.assigned_window_end)}
+                                </li>
+                              ))}
+                            </ul>
+                            <div className="mt-2.5 flex flex-wrap gap-2">
+                              <button
+                                type="button"
+                                onClick={() => saveBookingDetails(b, 'unslot_conflicts')}
+                                className="rounded-lg bg-[#7D3232] px-3 py-1.5 text-[0.72rem] font-semibold text-white hover:bg-[#662626]"
+                              >
+                                Move Other to Unslotted &amp; Assign Here
+                              </button>
+                              <span className="self-center text-[0.7rem] text-[#7D3232]/80">
+                                or pick a free window below
+                              </span>
+                            </div>
+                          </div>
+                        );
+                      })()}
+
                       {free.length > 0 && (
                         <div>
                           <div className="mb-1.5 text-[0.68rem] font-semibold uppercase tracking-[0.08em] text-[#7A7164]">
@@ -1423,7 +1496,10 @@ export default function ControlDashboard() {
                               <button
                                 key={fw.label}
                                 type="button"
-                                onClick={() => setSlotDrafts((prev) => ({ ...prev, [b.id]: { start: fw.start, end: fw.end } }))}
+                                onClick={() => {
+                                  setSlotConflicts([]);
+                                  setSlotDrafts((prev) => ({ ...prev, [b.id]: { start: fw.start, end: fw.end } }));
+                                }}
                                 className="rounded-full border border-[#C7D9CA] bg-[#F2F7F3] px-2.5 py-1 text-[0.72rem] font-medium text-[#2F5E39] hover:bg-[#E5F0E7]"
                               >
                                 {fw.label}
@@ -1433,21 +1509,32 @@ export default function ControlDashboard() {
                         </div>
                       )}
 
-                      <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[#EDE9E1] pt-3.5">
-                        <button
-                          type="button"
-                          onClick={() => setEditingDetails(false)}
-                          className="rounded-lg border border-[#DDD8CE] px-3.5 py-2 text-[0.78rem] font-medium text-[#5A5348] hover:bg-[#F5F4F0]"
-                        >
-                          Cancel
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => saveBookingDetails(b)}
-                          className="rounded-lg bg-[#18120C] px-4 py-2 text-[0.78rem] font-semibold text-[#F1DDB0] hover:bg-[#2c2116]"
-                        >
-                          Save &amp; Confirm
-                        </button>
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#EDE9E1] pt-3.5">
+                        {b.assigned_window_start && b.assigned_window_end ? (
+                          <button
+                            type="button"
+                            onClick={() => saveBookingDetails(b, 'clear_slot')}
+                            className="rounded-lg border border-[#E5CACA] bg-[#FAF2F2] px-3 py-2 text-[0.74rem] font-medium text-[#7D3232] hover:bg-[#F5E4E4]"
+                          >
+                            Clear Slot
+                          </button>
+                        ) : <span />}
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => { setSlotConflicts([]); setEditingDetails(false); }}
+                            className="rounded-lg border border-[#DDD8CE] px-3.5 py-2 text-[0.78rem] font-medium text-[#5A5348] hover:bg-[#F5F4F0]"
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => saveBookingDetails(b)}
+                            className="rounded-lg bg-[#18120C] px-4 py-2 text-[0.78rem] font-semibold text-[#F1DDB0] hover:bg-[#2c2116]"
+                          >
+                            Save &amp; Confirm
+                          </button>
+                        </div>
                       </div>
                     </div>
                   )}

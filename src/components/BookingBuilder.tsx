@@ -70,10 +70,24 @@ export default function BookingBuilder({
   }, []);
 
   useEffect(() => {
-    fetch(`/api/availability?date=${encodeURIComponent(date)}`)
-      .then((r) => r.json())
-      .then(setAvail)
-      .catch(() => setAvail(null));
+    const fetchAvail = () => {
+      fetch(`/api/availability?date=${encodeURIComponent(date)}`, { cache: 'no-store' })
+        .then((r) => r.json())
+        .then(setAvail)
+        .catch(() => setAvail(null));
+    };
+    fetchAvail();
+    const id = setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+        fetchAvail();
+      }
+    }, 10000);
+    const onFocus = () => fetchAvail();
+    window.addEventListener('focus', onFocus);
+    return () => {
+      clearInterval(id);
+      window.removeEventListener('focus', onFocus);
+    };
   }, [date]);
 
   const filtered = services.filter(

@@ -20,7 +20,7 @@ export default function TokenTrackerSection({ externalToken }: TokenTrackerSecti
     setSearched(true);
     setLoading(true);
     try {
-      const res = await fetch(`/api/bookings/track?token=${encodeURIComponent(clean)}`);
+      const res = await fetch(`/api/bookings/track?token=${encodeURIComponent(clean)}`, { cache: 'no-store' });
       const json: TrackResponse = await res.json();
       setData(json);
     } catch {
@@ -67,7 +67,7 @@ export default function TokenTrackerSection({ externalToken }: TokenTrackerSecti
   // 10s live polling only when a valid token is actively being tracked
   useEffect(() => {
     if (!searched || !input.trim()) return;
-    const id = setInterval(() => check(input), 10000);
+    const id = setInterval(() => { if (document.visibilityState === 'visible') check(input); }, 10000);
     return () => clearInterval(id);
   }, [searched, input, check]);
 
