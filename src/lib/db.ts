@@ -1,8 +1,20 @@
 import { SEED_BOOKINGS, SEED_PACKAGES, SEED_PRODUCTS, SEED_SERVICES, SEED_TICKETS } from './seed';
 import type { BookingRecord, BridalPackage, DevTicket, ProductItem, ServiceItem } from './types';
 
+// Minimal structural type for Cloudflare D1 so TypeScript builds cleanly
+// even without ambient worker globals configured in tsconfig.
+interface D1PreparedLike {
+  bind(...values: unknown[]): D1PreparedLike;
+  all<T = Record<string, unknown>>(): Promise<{ results?: T[] }>;
+  first<T = Record<string, unknown>>(): Promise<T | null>;
+  run(): Promise<{ meta?: { last_row_id?: number } }>;
+}
+
+interface D1Like {
+  prepare(query: string): D1PreparedLike;
+}
+
 // In-memory store fallback when Cloudflare D1 binding (`DB`) is not yet attached.
-// In production on Cloudflare Pages, bind your D1 database as `DB`.
 const memoryStore: {
   services: ServiceItem[];
   products: ProductItem[];
@@ -17,11 +29,11 @@ const memoryStore: {
   tickets: [...SEED_TICKETS],
 };
 
-function getD1(): D1Database | null {
+function getD1(): D1Like | null {
   try {
-    const g = globalThis as unknown as { DB?: D1Database; process?: { env?: { DB?: D1Database } } };
-    if (g.DB) return g.DB;
-    if (g.process?.env?.DB && typeof g.process.env.DB === 'object') return g.process.env.DB;
+    const g = globalThis as unknown as { DB?: D1Like; process?: { env?: { DB?: D1Like } } };
+    if (g.DB && typeof g.DB.prepare === 'function') return g.DB;
+    if (g.process?.env?.DB && typeof g.process.env.DB.prepare === 'function') return g.process.env.DB;
   } catch {
     // Fallback to memory store
   }
@@ -121,7 +133,7 @@ export async function createBooking(input: Omit<BookingRecord, 'id' | 'token_cod
         .run();
       return {
         ...input,
-        id: Number(res.meta.last_row_id || Date.now()),
+        id: Number(res.meta?.last_row_id || Date.now()),
         token_code,
         created_at: new Date().toISOString(),
       };
@@ -181,7 +193,7 @@ export async function upsertService(item: Partial<ServiceItem> & { name: string;
         .prepare('INSERT INTO services (category, name, description, price_pkr, duration_min, image_url, active) VALUES (?, ?, ?, ?, ?, ?, 1)')
         .bind(item.category, item.name, item.description || '', item.price_pkr, item.duration_min, img)
         .run();
-      return { id: Number(res.meta.last_row_id || Date.now()), category: item.category, name: item.name, description: item.description || '', price_pkr: item.price_pkr, duration_min: item.duration_min, image_url: img, active: 1, sort_order: 99 };
+      return { id: Number(res.meta?.last_row_id || Date.now()), category: item.category, name: item.name, description: item.description || '', price_pkr: item.price_pkr, duration_min: item.duration_min, image_url: img, active: 1, sort_order: 99 };
     } catch {
       // fall back
     }
@@ -220,7 +232,7 @@ export async function upsertProduct(item: Partial<ProductItem> & { name: string;
         .prepare('INSERT INTO products (category, name, size_label, price_pkr, in_stock, image_url, active) VALUES (?, ?, ?, ?, 1, ?, 1)')
         .bind(item.category, item.name, item.size_label || '50 ml', item.price_pkr, img)
         .run();
-      return { id: Number(res.meta.last_row_id || Date.now()), category: item.category, name: item.name, size_label: item.size_label || '50 ml', price_pkr: item.price_pkr, in_stock: 1, image_url: img, active: 1, sort_order: 99 };
+      return { id: Number(res.meta?.last_row_id || Date.now()), category: item.category, name: item.name, size_label: item.size_label || '50 ml', price_pkr: item.price_pkr, in_stock: 1, image_url: img, active: 1, sort_order: 99 };
     } catch {
       // fall back
     }
@@ -270,7 +282,7 @@ export async function addTicket(input: { title: string; category: DevTicket['cat
         .prepare('INSERT INTO dev_tickets (title, category, message, status) VALUES (?, ?, ?, ?)')
         .bind(input.title, input.category, input.message, 'open')
         .run();
-      created.id = Number(res.meta.last_row_id || created.id);
+      created.id = Number(res.meta?.last_row_id || created.id);
     } catch {
       // fall back
     }

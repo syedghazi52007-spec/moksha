@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createBooking, getBookings, getServices } from '@/lib/db';
 import { isTuesdayPKT, normalizePKPhone, waLink, formatPKR } from '@/lib/format';
 
+export const runtime = 'edge';
 export const dynamic = 'force-dynamic';
 
 export async function GET() {
