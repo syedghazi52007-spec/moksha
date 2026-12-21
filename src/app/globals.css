@@ -124,11 +124,11 @@ body {
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .spotlight-group:hover .spot-item {
+  .spotlight-group:not(.has-kbd-spotlight):hover .spot-item {
     opacity: 0.42;
     transform: scale(0.95);
   }
-  .spotlight-group .spot-item:hover {
+  .spotlight-group:not(.has-kbd-spotlight) .spot-item:hover {
     opacity: 1 !important;
     transform: translateY(-14px) scale(1.07) !important;
     z-index: 40;
@@ -137,17 +137,17 @@ body {
   }
 }
 
-/* Mobile / touch auto-lift when card enters center while swiping (no tap required) */
+/* Shared Spotlight Active State (Mobile swipe-center + Desktop arrow/button shift!) */
 .spotlight-group .spot-item.is-dim-sibling {
-  opacity: 0.56;
-  transform: scale(0.93);
+  opacity: 0.46;
+  transform: scale(0.94);
 }
 .spotlight-group .spot-item.is-active-center {
   opacity: 1 !important;
-  transform: translateY(-10px) scale(1.04) !important;
-  z-index: 30;
+  transform: translateY(-14px) scale(1.06) !important;
+  z-index: 40;
   border-color: #CFA660 !important;
-  box-shadow: 0 24px 48px rgba(10, 7, 4, 0.34), 0 0 0 1.25px rgba(207, 166, 96, 0.65) !important;
+  box-shadow: 0 32px 64px rgba(10, 7, 4, 0.44), 0 0 0 1.5px rgba(207, 166, 96, 0.8) !important;
 }
 
 /* v20 Micro-interactions & smooth tactile motion */

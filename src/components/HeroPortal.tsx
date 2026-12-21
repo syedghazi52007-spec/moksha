@@ -150,41 +150,59 @@ export default function HeroPortal({ onBookNow }: HeroPortalProps) {
           ref={embedRef}
           className="absolute inset-0 z-[4] flex flex-col items-center justify-between pt-[64px] pb-5 text-center md:justify-end md:px-5 md:pt-0 md:pb-7 will-change-transform"
         >
-          {/* Mobile-only crisp full 16:9 video frame seamlessly melted top & bottom (zero awkward black gap!) */}
-          <div className="relative flex w-full flex-1 flex-col items-center justify-end pb-3 md:hidden">
-            <div className="relative w-full overflow-hidden">
-              <video
-                autoPlay
-                muted
-                loop
-                playsInline
-                preload="metadata"
-                poster="/assets/hero_poster.jpg"
-                className="block h-auto w-full object-contain"
-              >
-                <source src="/assets/hero_1080p.mp4" type="video/mp4" />
-              </video>
-              {/* Soft edge melt gradients so video has NO hard horizontal cut line */}
+          {/* Mobile-only warm champagne-gold & espresso ambient hero showcase (desktop untouched!) */}
+          <div
+            className="pointer-events-none absolute inset-0 -z-[1] md:hidden"
+            style={{
+              background:
+                'radial-gradient(ellipse 96% 58% at 50% 35%, rgba(207,166,96,0.28) 0%, rgba(138,99,44,0.16) 36%, rgba(28,19,11,0.92) 70%, #0A0806 100%)',
+            }}
+          />
+          <div className="relative flex w-full flex-1 flex-col items-center justify-center px-3 pt-4 pb-2 md:hidden">
+            <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-[#EBD39A]/35 bg-[#231910]/75 px-3.5 py-1 text-[0.58rem] font-semibold uppercase tracking-[0.24em] text-[#EBD39A] shadow-[0_6px_18px_rgba(0,0,0,0.4)]">
+              <span className="h-1.5 w-1.5 rounded-full bg-[#EBD39A]" />
+              Luxury Bridal &amp; Beauty Studio
+            </div>
+
+            <div className="relative w-full max-w-[440px]">
+              {/* Soft warm gold halo behind video matched to golden sparkles */}
               <div
-                className="pointer-events-none absolute inset-x-0 top-0 h-8"
-                style={{ background: 'linear-gradient(to bottom, #0A0806 0%, transparent 100%)' }}
+                className="pointer-events-none absolute -inset-3 -z-[1] rounded-3xl opacity-80 blur-2xl"
+                style={{
+                  background:
+                    'radial-gradient(circle at 50% 50%, rgba(226,186,112,0.42) 0%, rgba(154,112,48,0.18) 52%, transparent 78%)',
+                }}
               />
-              <div
-                className="pointer-events-none absolute inset-x-0 bottom-0 h-14"
-                style={{ background: 'linear-gradient(to top, #0A0806 0%, transparent 100%)' }}
-              />
+              <div className="relative w-full overflow-hidden rounded-[22px] border border-[#EBD39A]/35 bg-[#120D08] shadow-[0_18px_48px_rgba(0,0,0,0.62),0_0_0_1px_rgba(235,211,154,0.15)]">
+                <video
+                  autoPlay
+                  muted
+                  loop
+                  playsInline
+                  preload="metadata"
+                  poster="/assets/hero_poster.jpg"
+                  className="block h-auto w-full object-contain"
+                >
+                  <source src="/assets/hero_1080p.mp4" type="video/mp4" />
+                </video>
+                {/* Gentle warm vignette melting video edges seamlessly into gold border */}
+                <div
+                  className="pointer-events-none absolute inset-x-0 bottom-0 h-10"
+                  style={{ background: 'linear-gradient(to top, rgba(20,14,9,0.72) 0%, transparent 100%)' }}
+                />
+              </div>
             </div>
 
             {/* Subtle luxury divider ornament connecting video to title */}
-            <div className="mt-2 flex items-center gap-3 opacity-80">
-              <span className="h-px w-10 bg-gradient-to-r from-transparent to-[#EBD39A]/60" />
+            <div className="mt-4 flex items-center gap-3 opacity-90">
+              <span className="h-px w-12 bg-gradient-to-r from-transparent to-[#EBD39A]/70" />
               <img
                 src="/favicon-96x96.png"
                 alt=""
                 aria-hidden="true"
-                className="h-6 w-6 rounded-full border border-[#EBD39A]/50 object-cover"
+                className="h-6 w-6 rounded-full border border-[#EBD39A]/60 object-cover shadow-[0_0_12px_rgba(235,211,154,0.35)]"
               />
-              <span className="h-px w-10 bg-gradient-to-l from-transparent to-[#EBD39A]/60" />
+              <span className="h-px w-12 bg-gradient-to-l from-transparent to-[#EBD39A]/70" />
             </div>
           </div>
 

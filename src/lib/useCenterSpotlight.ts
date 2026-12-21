@@ -2,10 +2,50 @@
 
 import { useEffect, type RefObject } from 'react';
 
+function applyDesktopSpotlight(el: HTMLDivElement, idx: number, scrollIntoView = true) {
+  const cards = Array.from(el.querySelectorAll<HTMLElement>('.spot-item'));
+  if (!cards.length) return;
+  const clamped = Math.max(0, Math.min(cards.length - 1, idx));
+  el.dataset.activeIdx = String(clamped);
+  el.classList.add('has-kbd-spotlight');
+
+  cards.forEach((card, i) => {
+    if (i === clamped) {
+      card.classList.add('is-active-center');
+      card.classList.remove('is-dim-sibling');
+    } else {
+      card.classList.remove('is-active-center');
+      card.classList.add('is-dim-sibling');
+    }
+  });
+
+  if (scrollIntoView) {
+    const target = cards[clamped];
+    const pad = 40;
+    const leftEdge = target.offsetLeft - pad;
+    const rightEdge = target.offsetLeft + target.offsetWidth + pad;
+    if (leftEdge < el.scrollLeft) {
+      el.scrollTo({ left: Math.max(0, leftEdge), behavior: 'smooth' });
+    } else if (rightEdge > el.scrollLeft + el.clientWidth) {
+      const maxScroll = Math.max(0, el.scrollWidth - el.clientWidth);
+      el.scrollTo({ left: Math.min(maxScroll, rightEdge - el.clientWidth), behavior: 'smooth' });
+    }
+  }
+}
+
+function clearDesktopSpotlight(el: HTMLDivElement) {
+  el.classList.remove('has-kbd-spotlight');
+  delete el.dataset.activeIdx;
+  const cards = Array.from(el.querySelectorAll<HTMLElement>('.spot-item'));
+  for (const c of cards) {
+    c.classList.remove('is-active-center', 'is-dim-sibling');
+  }
+}
+
 /**
- * Automatically lifts & spotlights whichever .spot-item card is closest to
- * the horizontal center of a scrollable shelf on mobile/touch viewports.
- * Also supports desktop keyboard ArrowLeft / ArrowRight when hovering a shelf.
+ * - Mobile/touch: auto-lifts & spotlights whichever card sits closest to viewport center while swiping.
+ * - Desktop: hovering a card focuses it; pressing ArrowLeft/ArrowRight OR clicking the on-screen
+ *   ‹ / › buttons shifts the actual lifted spotlight highlight from card to card!
  */
 export function useCenterSpotlight(scrollerRef: RefObject<HTMLDivElement | null>, depsKey: string | number) {
   useEffect(() => {
@@ -19,14 +59,17 @@ export function useCenterSpotlight(scrollerRef: RefObject<HTMLDivElement | null>
       typeof window !== 'undefined' &&
       (window.innerWidth < 768 || window.matchMedia('(hover: none)').matches);
 
-    const applySpotlight = () => {
+    const applyMobileSpotlight = () => {
       rafId = 0;
       const cards = Array.from(el.querySelectorAll<HTMLElement>('.spot-item'));
       if (!cards.length) return;
 
       if (!isMobileLike()) {
-        for (const c of cards) {
-          c.classList.remove('is-active-center', 'is-dim-sibling');
+        // Keep desktop spotlight if user is navigating with buttons/arrows
+        if (!el.classList.contains('has-kbd-spotlight')) {
+          for (const c of cards) {
+            c.classList.remove('is-active-center', 'is-dim-sibling');
+          }
         }
         return;
       }
@@ -59,13 +102,32 @@ export function useCenterSpotlight(scrollerRef: RefObject<HTMLDivElement | null>
     };
 
     const schedule = () => {
-      if (!rafId) rafId = window.requestAnimationFrame(applySpotlight);
+      if (!rafId) rafId = window.requestAnimationFrame(applyMobileSpotlight);
     };
 
-    const onEnter = () => { isHovered = true; };
-    const onLeave = () => { isHovered = false; };
+    // Track hovered card so keyboard arrows always start from whichever card mouse is on
+    const cardCleanups: Array<() => void> = [];
+    const bindCardHover = () => {
+      if (isMobileLike()) return;
+      const cards = Array.from(el.querySelectorAll<HTMLElement>('.spot-item'));
+      cards.forEach((card, idx) => {
+        const onCardEnter = () => {
+          applyDesktopSpotlight(el, idx, false);
+        };
+        card.addEventListener('mouseenter', onCardEnter);
+        cardCleanups.push(() => card.removeEventListener('mouseenter', onCardEnter));
+      });
+    };
+
+    const onShelfEnter = () => { isHovered = true; };
+    const onShelfLeave = () => {
+      isHovered = false;
+      if (!isMobileLike()) clearDesktopSpotlight(el);
+    };
+
     const onKeyDown = (e: KeyboardEvent) => {
-      if (!isHovered) return;
+      if (isMobileLike()) return;
+      if (!isHovered && !el.classList.contains('has-kbd-spotlight')) return;
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
       if (e.key === 'ArrowRight') {
@@ -74,15 +136,18 @@ export function useCenterSpotlight(scrollerRef: RefObject<HTMLDivElement | null>
       } else if (e.key === 'ArrowLeft') {
         e.preventDefault();
         stepShelfCard(el, -1);
+      } else if (e.key === 'Escape') {
+        clearDesktopSpotlight(el);
       }
     };
 
-    applySpotlight();
-    const initTimer = window.setTimeout(applySpotlight, 80);
+    bindCardHover();
+    applyMobileSpotlight();
+    const initTimer = window.setTimeout(applyMobileSpotlight, 80);
 
     el.addEventListener('scroll', schedule, { passive: true });
-    el.addEventListener('mouseenter', onEnter);
-    el.addEventListener('mouseleave', onLeave);
+    el.addEventListener('mouseenter', onShelfEnter);
+    el.addEventListener('mouseleave', onShelfLeave);
     window.addEventListener('resize', schedule, { passive: true });
     window.addEventListener('keydown', onKeyDown);
 
@@ -90,10 +155,11 @@ export function useCenterSpotlight(scrollerRef: RefObject<HTMLDivElement | null>
       window.clearTimeout(initTimer);
       if (rafId) window.cancelAnimationFrame(rafId);
       el.removeEventListener('scroll', schedule);
-      el.removeEventListener('mouseenter', onEnter);
-      el.removeEventListener('mouseleave', onLeave);
+      el.removeEventListener('mouseenter', onShelfEnter);
+      el.removeEventListener('mouseleave', onShelfLeave);
       window.removeEventListener('resize', schedule);
       window.removeEventListener('keydown', onKeyDown);
+      for (const fn of cardCleanups) fn();
     };
   }, [scrollerRef, depsKey]);
 }
@@ -107,9 +173,9 @@ export function stepShelfCard(el: HTMLDivElement | null, dir: -1 | 1, fallbackPx
   }
 
   const isMobile = typeof window !== 'undefined' && window.innerWidth < 768;
-  const containerRect = el.getBoundingClientRect();
 
   if (isMobile) {
+    const containerRect = el.getBoundingClientRect();
     const centerX = containerRect.left + containerRect.width / 2;
     let currentIdx = 0;
     let bestDist = Number.POSITIVE_INFINITY;
@@ -128,15 +194,19 @@ export function stepShelfCard(el: HTMLDivElement | null, dir: -1 | 1, fallbackPx
     return;
   }
 
-  // Desktop: step by exactly one card width + gap so arrow buttons/keys shift smoothly card-by-card
-  let stepPx = fallbackPx;
-  if (cards.length >= 2) {
-    const diff = cards[1].offsetLeft - cards[0].offsetLeft;
-    if (diff > 100) stepPx = diff;
-  } else {
-    stepPx = cards[0].offsetWidth + 20;
+  // Desktop: move the ACTUAL lifted hover/spotlight highlight to the next/previous card!
+  const stored = el.dataset.activeIdx;
+  let currentIdx = stored !== undefined ? Number(stored) : -1;
+  if (Number.isNaN(currentIdx)) currentIdx = -1;
+
+  // If no card is currently highlighted, start from the first visible card
+  if (currentIdx === -1) {
+    const firstVis = cards.findIndex((c) => c.offsetLeft + c.offsetWidth > el.scrollLeft + 24);
+    currentIdx = firstVis >= 0 ? firstVis : 0;
+    applyDesktopSpotlight(el, currentIdx, true);
+    return;
   }
-  const maxScroll = Math.max(0, el.scrollWidth - el.clientWidth);
-  const nextLeft = Math.max(0, Math.min(maxScroll, el.scrollLeft + dir * stepPx));
-  el.scrollTo({ left: nextLeft, behavior: 'smooth' });
+
+  const nextIdx = Math.max(0, Math.min(cards.length - 1, currentIdx + dir));
+  applyDesktopSpotlight(el, nextIdx, true);
 }
