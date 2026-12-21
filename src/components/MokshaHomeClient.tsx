@@ -11,6 +11,8 @@ import BridalPackages from './BridalPackages';
 import BookingBuilder from './BookingBuilder';
 import TokenTrackerSection from './TokenTrackerSection';
 import CartDrawer from './CartDrawer';
+import GallerySection, { type GalleryItem } from './GallerySection';
+import LocationReviewsSection, { type GoogleInfo } from './LocationReviewsSection';
 import Footer from './Footer';
 
 interface MokshaHomeClientProps {
@@ -32,6 +34,20 @@ export default function MokshaHomeClient({
   const [lastToken, setLastToken] = useState<string | undefined>(undefined);
   const [cartOpen, setCartOpen] = useState(false);
   const [cart, setCart] = useState<CartItem[]>([]);
+  const [gallery, setGallery] = useState<GalleryItem[]>([
+    { id: 1, title: 'Signature Bridal Glam', tag: 'Bridal', image_url: '/assets/bridal_makeup.jpg' },
+    { id: 2, title: 'Sunlit Studio Sanctuary', tag: 'Studio', image_url: '/assets/salon_interior.jpg' },
+    { id: 3, title: 'Silk Keratin & Waves', tag: 'Hair', image_url: '/assets/hair_styling.jpg' },
+    { id: 4, title: 'Hydra Glow Ritual', tag: 'Aesthetics', image_url: '/assets/aesthetics_room.jpg' },
+    { id: 5, title: 'Champagne Nail Art', tag: 'Nails', image_url: '/assets/nails_spa.jpg' },
+    { id: 6, title: 'Organic Bridal Henna', tag: 'Mehendi', image_url: '/assets/mehendi_art.jpg' },
+  ]);
+  const [google, setGoogle] = useState<GoogleInfo>({
+    maps_url: 'https://www.google.com/maps/search/?api=1&query=Moksha+by+Adeela+River+Garden+Gujrat',
+    review_url: 'https://www.google.com/maps/search/?api=1&query=Moksha+by+Adeela+River+Garden+Gujrat',
+    rating: '4.9',
+    review_count: '94',
+  });
 
   useEffect(() => {
     fetch('/api/catalog')
@@ -40,6 +56,8 @@ export default function MokshaHomeClient({
         if (d?.services?.length) setServices(d.services);
         if (d?.products?.length) setProducts(d.products);
         if (d?.packages?.length) setPackages(d.packages);
+        if (d?.gallery?.length) setGallery(d.gallery);
+        if (d?.google) setGoogle((g) => ({ ...g, ...d.google }));
       })
       .catch(() => {});
   }, []);
@@ -131,6 +149,10 @@ export default function MokshaHomeClient({
         products={products}
         onAddProduct={handleAddProduct}
       />
+
+      <GallerySection items={gallery} />
+
+      <LocationReviewsSection google={google} />
 
       <Footer />
 

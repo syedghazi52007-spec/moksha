@@ -37,5 +37,32 @@ export async function onRequestGet({ env }) {
       }
     } catch {}
   }
-  return json({ services, products, packages, owner });
+  let gallery = [
+    { id: 1, title: 'Signature Bridal Glam', tag: 'Bridal', image_url: '/assets/bridal_makeup.jpg' },
+    { id: 2, title: 'Sunlit Studio Sanctuary', tag: 'Studio', image_url: '/assets/salon_interior.jpg' },
+    { id: 3, title: 'Silk Keratin & Waves', tag: 'Hair', image_url: '/assets/hair_styling.jpg' },
+    { id: 4, title: 'Hydra Glow Ritual', tag: 'Aesthetics', image_url: '/assets/aesthetics_room.jpg' },
+    { id: 5, title: 'Champagne Nail Art', tag: 'Nails', image_url: '/assets/nails_spa.jpg' },
+    { id: 6, title: 'Organic Bridal Henna', tag: 'Mehendi', image_url: '/assets/mehendi_art.jpg' },
+  ];
+  let google = {
+    maps_url: 'https://www.google.com/maps/search/?api=1&query=Moksha+by+Adeela+River+Garden+Gujrat',
+    review_url: 'https://www.google.com/maps/search/?api=1&query=Moksha+by+Adeela+River+Garden+Gujrat',
+    rating: '4.9',
+    review_count: '94',
+  };
+  if (env?.DB) {
+    try {
+      const gRes = await env.DB.prepare('SELECT id, title, tag, image_url FROM gallery WHERE active = 1 ORDER BY id DESC').all();
+      if (gRes.results?.length) gallery = gRes.results;
+      const mRes = await env.DB.prepare("SELECT key, value FROM settings WHERE key IN ('google_maps_url','google_review_url','google_rating','google_review_count')").all();
+      for (const r of mRes.results || []) {
+        if (r.key === 'google_maps_url' && r.value) google.maps_url = r.value;
+        if (r.key === 'google_review_url' && r.value) google.review_url = r.value;
+        if (r.key === 'google_rating' && r.value) google.rating = r.value;
+        if (r.key === 'google_review_count' && r.value) google.review_count = r.value;
+      }
+    } catch {}
+  }
+  return json({ services, products, packages, owner, gallery, google });
 }

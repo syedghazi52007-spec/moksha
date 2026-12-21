@@ -3,9 +3,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { formatPKR, waLink } from '@/lib/format';
-import type { BookingRecord, BookingStatus, ProductItem, ServiceItem } from '@/lib/types';
+import type { BookingRecord, BookingStatus, BridalPackage, ProductItem, ServiceItem } from '@/lib/types';
 
-type Tab = 'overview' | 'queue' | 'orders' | 'categories' | 'services' | 'products' | 'settings';
+type Tab = 'overview' | 'queue' | 'orders' | 'packages' | 'gallery' | 'categories' | 'services' | 'products' | 'settings';
 
 interface OrderRecord {
   id: number;
@@ -40,6 +40,27 @@ export default function ControlDashboard() {
   const [svcCats, setSvcCats] = useState<string[]>(['Hair', 'Makeup', 'Aesthetics', 'Nails', 'Mehendi']);
   const [prodCats, setProdCats] = useState<string[]>(['Hair', 'Skin', 'Makeup', 'Nails']);
   const [logs, setLogs] = useState<SecurityLog[]>([]);
+  const [packages, setPackages] = useState<BridalPackage[]>([]);
+  const [gallery, setGallery] = useState<{ id: number; title: string; tag: string; image_url: string }[]>([]);
+
+  // Package create/edit state
+  const [editPkgId, setEditPkgId] = useState<number | null>(null);
+  const [pkgName, setPkgName] = useState('');
+  const [pkgDays, setPkgDays] = useState('3');
+  const [pkgLead, setPkgLead] = useState('7');
+  const [pkgPrice, setPkgPrice] = useState('25000');
+  const [pkgSummary, setPkgSummary] = useState('');
+
+  // Gallery upload state
+  const [galTitle, setGalTitle] = useState('');
+  const [galTag, setGalTag] = useState('Bridal');
+  const [galImg, setGalImg] = useState('');
+
+  // Google Maps & Reviews settings
+  const [gMapsUrl, setGMapsUrl] = useState('https://www.google.com/maps/search/?api=1&query=Moksha+by+Adeela+River+Garden+Gujrat');
+  const [gReviewUrl, setGReviewUrl] = useState('https://www.google.com/maps/search/?api=1&query=Moksha+by+Adeela+River+Garden+Gujrat');
+  const [gRating, setGRating] = useState('4.9');
+  const [gCount, setGCount] = useState('94');
 
   const [msg, setMsg] = useState('');
   const [uploading, setUploading] = useState(false);
@@ -78,13 +99,15 @@ export default function ControlDashboard() {
   };
 
   const loadAll = useCallback(async () => {
-    const [qRes, oRes, cRes, catRes, lRes, stRes] = await Promise.all([
+    const [qRes, oRes, cRes, catRes, lRes, stRes, pkRes, glRes] = await Promise.all([
       fetch('/api/control/queue'),
       fetch('/api/control/orders'),
       fetch('/api/control/catalog'),
       fetch('/api/control/categories'),
       fetch('/api/control/security'),
       fetch('/api/control/settings'),
+      fetch('/api/control/packages'),
+      fetch('/api/control/gallery'),
     ]);
     if (qRes.ok) setBookings((await qRes.json()).bookings || []);
     if (oRes.ok) setOrders((await oRes.json()).orders || []);
@@ -105,7 +128,13 @@ export default function ControlDashboard() {
       if (st.owner_role) setOwnerRole(st.owner_role);
       if (st.owner_bio) setOwnerBio(st.owner_bio);
       if (st.owner_image_url) setOwnerImg(st.owner_image_url);
+      if (st.google_maps_url) setGMapsUrl(st.google_maps_url);
+      if (st.google_review_url) setGReviewUrl(st.google_review_url);
+      if (st.google_rating) setGRating(st.google_rating);
+      if (st.google_review_count) setGCount(st.google_review_count);
     }
+    if (pkRes?.ok) setPackages((await pkRes.json()).packages || []);
+    if (glRes?.ok) setGallery((await glRes.json()).gallery || []);
   }, []);
 
   useEffect(() => {
@@ -294,6 +323,67 @@ export default function ControlDashboard() {
     }
   }
 
+  async function savePackage() {
+    if (!pkgName.trim()) return flash('Package name is required.');
+    const method = editPkgId ? 'PATCH' : 'POST';
+    const res = await fetch('/api/control/packages', {
+      method,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        id: editPkgId,
+        name: pkgName,
+        days_count: Number(pkgDays),
+        min_lead_days: Number(pkgLead),
+        base_price_pkr: Number(pkgPrice),
+        summary: pkgSummary,
+      }),
+    });
+    if (res.ok) {
+      setEditPkgId(null); setPkgName(''); setPkgSummary('');
+      flash(editPkgId ? 'Package updated!' : 'Package created!');
+      loadAll();
+    }
+  }
+
+  async function deletePackage(id: number) {
+    await fetch(`/api/control/packages?id=${id}`, { method: 'DELETE' });
+    flash('Package removed.');
+    loadAll();
+  }
+
+  async function addGalleryItem() {
+    if (!galImg.trim()) return flash('Upload or paste an image URL first.');
+    const res = await fetch('/api/control/gallery', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: galTitle || 'Moksha Look', tag: galTag, image_url: galImg }),
+    });
+    if (res.ok) {
+      setGalTitle(''); setGalImg('');
+      flash('Gallery photo added!');
+      loadAll();
+    }
+  }
+
+  async function deleteGalleryItem(id: number) {
+    await fetch(`/api/control/gallery?id=${id}`, { method: 'DELETE' });
+    loadAll();
+  }
+
+  async function saveGoogleSettings() {
+    const res = await fetch('/api/control/settings', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        google_maps_url: gMapsUrl,
+        google_review_url: gReviewUrl,
+        google_rating: gRating,
+        google_review_count: gCount,
+      }),
+    });
+    if (res.ok) flash('Google Maps & Reviews links saved!');
+  }
+
   async function saveOwner() {
     const res = await fetch('/api/control/settings', {
       method: 'POST',
@@ -391,6 +481,8 @@ export default function ControlDashboard() {
             ['overview', 'Overview & Logs'],
             ['queue', `Live Queue (${bookings.length})`],
             ['orders', `Product Orders (${orders.length})`],
+            ['packages', `Packages (${packages.length})`],
+            ['gallery', `Gallery (${gallery.length})`],
             ['categories', 'Categories'],
             ['services', `Services (${services.length})`],
             ['products', `Products (${products.length})`],
@@ -543,6 +635,76 @@ export default function ControlDashboard() {
             </div>
           )}
 
+          {tab === 'packages' && (
+            <div>
+              <h2 className="mb-4 font-serif text-[1.6rem]">Manage Bridal & Event Packages</h2>
+              <div className="mb-5 space-y-2.5 rounded-xl border border-[#e5dccb] bg-[#fcf9f3] p-4">
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-4">
+                  <input value={pkgName} onChange={(e) => setPkgName(e.target.value)} placeholder="Package name" className="rounded border px-3 py-1.5 text-sm sm:col-span-2" />
+                  <input value={pkgDays} onChange={(e) => setPkgDays(e.target.value)} placeholder="Days (e.g. 3)" type="number" className="rounded border px-3 py-1.5 text-sm" />
+                  <input value={pkgLead} onChange={(e) => setPkgLead(e.target.value)} placeholder="Book ahead days" type="number" className="rounded border px-3 py-1.5 text-sm" />
+                </div>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-4">
+                  <input value={pkgPrice} onChange={(e) => setPkgPrice(e.target.value)} placeholder="Price PKR" type="number" className="rounded border px-3 py-1.5 text-sm" />
+                  <input value={pkgSummary} onChange={(e) => setPkgSummary(e.target.value)} placeholder="Schedule (Day 1 Mehendi · Day 2 Bridal · Day 3 Walima)" className="rounded border px-3 py-1.5 text-sm sm:col-span-3" />
+                </div>
+                <div className="flex justify-end gap-2">
+                  {editPkgId && <button onClick={() => { setEditPkgId(null); setPkgName(''); setPkgSummary(''); }} className="rounded border px-3 py-1.5 text-xs">Cancel</button>}
+                  <button onClick={savePackage} className="rounded bg-[#EBD39A] border border-[#C7A15E] px-4 py-1.5 text-sm font-semibold text-[#18120C]">
+                    {editPkgId ? 'Update Package' : '+ Add Package'}
+                  </button>
+                </div>
+              </div>
+              <div className="space-y-2.5">
+                {packages.map((p) => (
+                  <div key={p.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#e5dccb] bg-[#FFFBF4] p-3.5 text-sm">
+                    <div>
+                      <strong>{p.name}</strong> <span className="text-xs text-[#7D5B2B]">({p.days_count}d · Book {p.min_lead_days}d ahead)</span>
+                      <div className="text-xs text-slate-600">{p.summary}</div>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <strong>{formatPKR(p.base_price_pkr)}</strong>
+                      <button onClick={() => { setEditPkgId(p.id); setPkgName(p.name); setPkgDays(String(p.days_count)); setPkgLead(String(p.min_lead_days)); setPkgPrice(String(p.base_price_pkr)); setPkgSummary(p.summary); }} className="text-xs text-[#7D5B2B] hover:underline">Edit</button>
+                      <button onClick={() => deletePackage(p.id)} className="text-xs text-red-600 hover:underline">Delete</button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {tab === 'gallery' && (
+            <div>
+              <h2 className="mb-4 font-serif text-[1.6rem]">Brides & Studio Gallery</h2>
+              <div className="mb-5 space-y-2.5 rounded-xl border border-[#e5dccb] bg-[#fcf9f3] p-4">
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                  <input value={galTitle} onChange={(e) => setGalTitle(e.target.value)} placeholder="Title (e.g. Royal Barat Bride)" className="rounded border px-3 py-1.5 text-sm" />
+                  <input value={galTag} onChange={(e) => setGalTag(e.target.value)} placeholder="Tag (Bridal / Hair / Nails)" className="rounded border px-3 py-1.5 text-sm" />
+                  <label className="flex cursor-pointer items-center justify-center rounded border border-[#C7A15E] bg-white px-3 py-1.5 text-xs font-medium text-[#7D5B2B] hover:bg-[#F5E8CE]">
+                    {uploading ? 'Uploading…' : 'Upload Photo (Cloudinary)'}
+                    <input type="file" accept="image/*" className="hidden" onChange={async (e) => { const f = e.target.files?.[0]; if (f) { const u = await uploadToCloudinary(f); if (u) setGalImg(u); } }} />
+                  </label>
+                </div>
+                <div className="flex items-center justify-between gap-3">
+                  <input value={galImg} onChange={(e) => setGalImg(e.target.value)} placeholder="Or paste image URL" className="flex-1 rounded border px-3 py-1.5 text-sm" />
+                  <button onClick={addGalleryItem} className="rounded bg-[#EBD39A] border border-[#C7A15E] px-4 py-1.5 text-sm font-semibold text-[#18120C]">+ Add to Gallery</button>
+                </div>
+                {galImg && <img src={galImg} alt="Preview" className="h-20 w-20 rounded-lg border object-cover" />}
+              </div>
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                {gallery.map((g) => (
+                  <div key={g.id} className="overflow-hidden rounded-xl border border-[#e5dccb] bg-white">
+                    <img src={g.image_url} alt={g.title} className="h-28 w-full object-cover" />
+                    <div className="flex items-center justify-between p-2 text-xs">
+                      <span className="truncate font-medium">{g.title}</span>
+                      <button onClick={() => deleteGalleryItem(g.id)} className="text-red-600">×</button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
           {tab === 'categories' && (
             <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
               <div className="rounded-xl border border-[#e5dccb] bg-[#fcf9f3] p-4">
@@ -678,6 +840,17 @@ export default function ControlDashboard() {
                   <input type="password" value={confirmAdminPass} onChange={(e) => setConfirmAdminPass(e.target.value)} placeholder="Confirm password" className="rounded border px-3 py-2 text-sm" />
                 </div>
                 <button onClick={changePassword} className="mt-2.5 rounded bg-[#EBD39A] border border-[#C7A15E] px-5 py-2 text-sm font-semibold text-[#18120C] hover:bg-[#DEC07D]">Update Password</button>
+              </div>
+
+              <div className="border-t border-[#e5dccb] pt-5">
+                <h2 className="mb-2 font-serif text-[1.5rem]">Google Maps & Reviews Links</h2>
+                <div className="grid max-w-[620px] grid-cols-1 gap-2.5 sm:grid-cols-2">
+                  <input value={gMapsUrl} onChange={(e) => setGMapsUrl(e.target.value)} placeholder="Google Maps Location URL" className="rounded border px-3 py-2 text-sm sm:col-span-2" />
+                  <input value={gReviewUrl} onChange={(e) => setGReviewUrl(e.target.value)} placeholder="Google Direct Review URL" className="rounded border px-3 py-2 text-sm sm:col-span-2" />
+                  <input value={gRating} onChange={(e) => setGRating(e.target.value)} placeholder="Rating (e.g. 4.9)" className="rounded border px-3 py-2 text-sm" />
+                  <input value={gCount} onChange={(e) => setGCount(e.target.value)} placeholder="Review Count (e.g. 94)" className="rounded border px-3 py-2 text-sm" />
+                </div>
+                <button onClick={saveGoogleSettings} className="mt-2.5 rounded bg-[#EBD39A] border border-[#C7A15E] px-5 py-1.5 text-sm font-semibold text-[#18120C]">Save Google Links</button>
               </div>
 
               <div className="border-t border-[#e5dccb] pt-5">

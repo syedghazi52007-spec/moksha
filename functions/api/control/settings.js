@@ -1,6 +1,6 @@
 import { isAuthed, json } from '../../_lib/helpers.js';
 
-const ALLOWED_KEYS = ['cloudinary_cloud_name', 'cloudinary_upload_preset', 'salon_name', 'phone_whatsapp', 'address', 'instagram', 'owner_name', 'owner_role', 'owner_bio', 'owner_image_url'];
+const ALLOWED_KEYS = ['cloudinary_cloud_name', 'cloudinary_upload_preset', 'salon_name', 'phone_whatsapp', 'address', 'instagram', 'owner_name', 'owner_role', 'owner_bio', 'owner_image_url', 'google_maps_url', 'google_review_url', 'google_rating', 'google_review_count'];
 
 export async function onRequestGet({ request, env }) {
   if (!(await isAuthed(request, env))) return json({ error: 'Unauthorized' }, 401);

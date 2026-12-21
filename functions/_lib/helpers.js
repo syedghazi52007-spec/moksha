@@ -143,6 +143,15 @@ export async function ensureExtraTables(env) {
         status TEXT NOT NULL DEFAULT 'pending',
         created_at TEXT DEFAULT (datetime('now'))
       )`),
+      env.DB.prepare(`CREATE TABLE IF NOT EXISTS gallery (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        title TEXT DEFAULT 'Moksha Look',
+        tag TEXT DEFAULT 'Bridal',
+        image_url TEXT NOT NULL,
+        sort_order INTEGER DEFAULT 0,
+        active INTEGER DEFAULT 1,
+        created_at TEXT DEFAULT (datetime('now'))
+      )`),
       env.DB.prepare(`CREATE TABLE IF NOT EXISTS security_logs (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         action TEXT NOT NULL,
