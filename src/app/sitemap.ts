@@ -1,4 +1,5 @@
 import type { MetadataRoute } from 'next';
+export const runtime = 'edge';
 
 export default function sitemap(): MetadataRoute.Sitemap {
   const base = process.env.NEXT_PUBLIC_SITE_URL || 'https://moksha-by-adeela.pages.dev';
