@@ -3,4 +3,4 @@ Allow: /
 Disallow: /control
 Disallow: /api/control/
 
-Sitemap: https://moksha-by-adeela.pages.dev/sitemap.xml
+Sitemap: https://mokshabyaddela.pages.dev/sitemap.xml

@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import SeoStructuredData from '@/components/SeoStructuredData';
 import './globals.css';
 
-const SITE_URL = 'https://moksha-by-adeela.pages.dev';
+const SITE_URL = 'https://mokshabyaddela.pages.dev';
 
 export const viewport: Viewport = {
   themeColor: '#120D09',
@@ -12,6 +12,7 @@ export const viewport: Viewport = {
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
+  applicationName: 'Moksha by Adeela',
   title: {
     default: 'Moksha by Adeela — Luxury Bridal & Beauty Salon in Gujrat',
     template: '%s | Moksha by Adeela',
