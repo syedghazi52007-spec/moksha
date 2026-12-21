@@ -15,8 +15,16 @@ export async function onRequestPost({ request, env }) {
     const client_phone = normalizePKPhone(body.client_phone);
     const booking_date = String(body.booking_date || '').trim();
     const preferred_artist = String(body.preferred_artist || 'Any Senior Artist').trim();
-    const packageId = body.package_id ? Number(body.package_id) : null;
-    const serviceIds = Array.isArray(body.service_ids) ? body.service_ids.map(Number).filter(Number.isFinite) : [];
+
+    const rawPkgIds = Array.isArray(body.package_ids)
+      ? body.package_ids
+      : body.package_id
+        ? [body.package_id]
+        : [];
+    const packageIds = Array.from(new Set(rawPkgIds.map(Number).filter(Number.isFinite)));
+    const serviceIds = Array.from(
+      new Set((Array.isArray(body.service_ids) ? body.service_ids : []).map(Number).filter(Number.isFinite))
+    );
 
     if (!client_name || client_phone.length < 10 || !DATE_RE.test(booking_date)) {
       return json({ error: 'Name, valid WhatsApp phone, and valid date are required.' }, 400);
@@ -50,15 +58,12 @@ export async function onRequestPost({ request, env }) {
     if (holidayReason) {
       return json({ error: `Studio closed for ${holidayReason}. Please choose another date.` }, 400);
     }
+    if (!packageIds.length && !serviceIds.length) {
+      return json({ error: 'Please select at least 1 package or service.' }, 400);
+    }
 
-    let subtotal_pkr = 0;
-    let discount_pkr = 0;
-    let total_pkr = 0;
-    let total_duration_min = 60;
-    let notes = '';
-    let savedPackageId = null;
-
-    if (packageId) {
+    let pickedPkgs = [];
+    if (packageIds.length) {
       let pkgList = SEED_PACKAGES;
       if (env?.DB) {
         try {
@@ -66,25 +71,18 @@ export async function onRequestPost({ request, env }) {
           if (res.results?.length) pkgList = res.results;
         } catch {}
       }
-      const pkg = pkgList.find((p) => Number(p.id) === packageId);
-      if (!pkg) return json({ error: 'Selected package not found.' }, 404);
+      pickedPkgs = pkgList.filter((p) => packageIds.includes(Number(p.id)));
+      if (!pickedPkgs.length) return json({ error: 'Selected package(s) not found.' }, 404);
 
-      const leadNeeded = Math.max(0, Number(pkg.min_lead_days || 0));
+      const maxLead = Math.max(...pickedPkgs.map((p) => Math.max(0, Number(p.min_lead_days || 0))));
       const daysAhead = daysBetweenPKT(todayPKT, booking_date);
-      if (daysAhead < leadNeeded) {
-        return json({ error: `This package requires booking at least ${leadNeeded} day(s) in advance.` }, 400);
+      if (daysAhead < maxLead) {
+        return json({ error: `Selected package(s) require booking at least ${maxLead} day(s) in advance.` }, 400);
       }
+    }
 
-      savedPackageId = Number(pkg.id);
-      subtotal_pkr = Number(pkg.base_price_pkr);
-      discount_pkr = 0;
-      total_pkr = subtotal_pkr;
-      total_duration_min = Math.max(120, Number(pkg.days_count || 1) * 120);
-      notes = `PACKAGE: ${pkg.name} (${pkg.days_count}d) | ${pkg.summary}`;
-    } else {
-      if (!serviceIds.length) {
-        return json({ error: 'Please select a package or at least 1 service.' }, 400);
-      }
+    let pickedSvcs = [];
+    if (serviceIds.length) {
       let catalog = SEED_SERVICES;
       if (env?.DB) {
         try {
@@ -92,15 +90,34 @@ export async function onRequestPost({ request, env }) {
           if (res.results?.length) catalog = res.results;
         } catch {}
       }
-      const picked = catalog.filter((s) => serviceIds.includes(Number(s.id)));
-      if (!picked.length) return json({ error: 'Selected services not found.' }, 400);
-
-      subtotal_pkr = picked.reduce((a, b) => a + Number(b.price_pkr), 0);
-      total_duration_min = picked.reduce((a, b) => a + Number(b.duration_min), 0);
-      discount_pkr = picked.length >= 3 ? Math.round(subtotal_pkr * 0.1) : 0;
-      total_pkr = subtotal_pkr - discount_pkr;
-      notes = picked.map((s) => s.name).join(', ');
+      pickedSvcs = catalog.filter((s) => serviceIds.includes(Number(s.id)));
+      if (!pickedSvcs.length && !pickedPkgs.length) {
+        return json({ error: 'Selected services not found.' }, 400);
+      }
     }
+
+    const pkgSubtotal = pickedPkgs.reduce((a, p) => a + Number(p.base_price_pkr || 0), 0);
+    const svcSubtotal = pickedSvcs.reduce((a, s) => a + Number(s.price_pkr || 0), 0);
+    const discount_pkr = pickedSvcs.length >= 3 ? Math.round(svcSubtotal * 0.1) : 0;
+    const subtotal_pkr = pkgSubtotal + svcSubtotal;
+    const total_pkr = subtotal_pkr - discount_pkr;
+
+    const pkgDuration = pickedPkgs.reduce((a, p) => a + Math.max(120, Number(p.days_count || 1) * 120), 0);
+    const svcDuration = pickedSvcs.reduce((a, s) => a + Number(s.duration_min || 0), 0);
+    const total_duration_min = pkgDuration + svcDuration;
+
+    const noteParts = [];
+    if (pickedPkgs.length) {
+      const pkgText = pickedPkgs.map((p) => `${p.name} (${p.days_count}d: ${p.summary})`).join('; ');
+      noteParts.push(
+        pickedPkgs.length === 1 ? `PACKAGE: ${pkgText}` : `PACKAGES (${pickedPkgs.length}): ${pkgText}`
+      );
+    }
+    if (pickedSvcs.length) {
+      noteParts.push(`SERVICES: ${pickedSvcs.map((s) => s.name).join(', ')}`);
+    }
+    const notes = noteParts.join(' | ');
+    const primaryPackageId = pickedPkgs.length ? Number(pickedPkgs[0].id) : null;
 
     let token_code = '';
     if (env?.DB) {
@@ -115,7 +132,7 @@ export async function onRequestPost({ request, env }) {
           await env.DB.prepare(
             `INSERT INTO bookings (token_code, client_phone, client_name, source, booking_date, package_id, preferred_artist, status, total_duration_min, subtotal_pkr, discount_pkr, total_pkr, notes)
              VALUES (?, ?, ?, 'online', ?, ?, ?, 'pending', ?, ?, ?, ?, ?)`
-          ).bind(token_code, client_phone, client_name, booking_date, savedPackageId, preferred_artist, total_duration_min, subtotal_pkr, discount_pkr, total_pkr, notes).run();
+          ).bind(token_code, client_phone, client_name, booking_date, primaryPackageId, preferred_artist, total_duration_min, subtotal_pkr, discount_pkr, total_pkr, notes).run();
           inserted = true;
           break;
         } catch (err) {
@@ -131,11 +148,26 @@ export async function onRequestPost({ request, env }) {
     }
 
     const whatsapp_url = waLink(
-      `Assalam o Alaikum Moksha by Adeela!\nToken: ${token_code}\nName: ${client_name}\nDate: ${booking_date}\nArtist: ${preferred_artist}\n${savedPackageId ? notes : 'Services: ' + notes}\nTotal: ${formatPKR(total_pkr)}${discount_pkr ? ' (10% bundle off applied)' : ''}`
+      `Assalam o Alaikum Moksha by Adeela!\nToken: ${token_code}\nName: ${client_name}\nDate: ${booking_date}\nArtist: ${preferred_artist}\n${notes}\nTotal: ${formatPKR(total_pkr)}${discount_pkr ? ' (10% custom services bundle off applied)' : ''}`
     );
 
     return json({
-      booking: { id: Date.now(), token_code, client_name, client_phone, booking_date, package_id: savedPackageId, preferred_artist, status: 'pending', total_duration_min, subtotal_pkr, discount_pkr, total_pkr, notes },
+      booking: {
+        id: Date.now(),
+        token_code,
+        client_name,
+        client_phone,
+        booking_date,
+        package_id: primaryPackageId,
+        package_ids: packageIds,
+        preferred_artist,
+        status: 'pending',
+        total_duration_min,
+        subtotal_pkr,
+        discount_pkr,
+        total_pkr,
+        notes,
+      },
       whatsapp_url,
     }, 201);
   } catch {

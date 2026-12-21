@@ -6,10 +6,11 @@ import type { BridalPackage } from '@/lib/types';
 
 interface BridalPackagesProps {
   packages: BridalPackage[];
+  selectedPackageIds?: number[];
   onSelectPackage: (pkg: BridalPackage) => void;
 }
 
-export default function BridalPackages({ packages, onSelectPackage }: BridalPackagesProps) {
+export default function BridalPackages({ packages, selectedPackageIds = [], onSelectPackage }: BridalPackagesProps) {
   const scrollerRef = useRef<HTMLDivElement>(null);
 
   const slide = (dir: -1 | 1) => {
@@ -65,6 +66,7 @@ export default function BridalPackages({ packages, onSelectPackage }: BridalPack
       >
         {packages.map((p, idx) => {
           const featured = idx === 0;
+          const isPicked = selectedPackageIds.includes(p.id);
           const steps = p.summary
             .split(/\s*[·+]\s*/)
             .map((s) => s.trim())
@@ -147,9 +149,15 @@ export default function BridalPackages({ packages, onSelectPackage }: BridalPack
                 <button
                   type="button"
                   onClick={() => onSelectPackage(p)}
-                  className={featured ? 'btn-gold px-5 py-2.5 text-[0.72rem]' : 'btn-dark px-5 py-2.5 text-[0.72rem]'}
+                  className={`${
+                    isPicked
+                      ? 'border border-[#22542b] bg-[#22542b] text-white'
+                      : featured
+                        ? 'btn-gold'
+                        : 'btn-dark'
+                  } rounded-full px-5 py-2.5 text-[0.72rem] font-semibold uppercase tracking-[0.1em] transition`}
                 >
-                  Select
+                  {isPicked ? 'Selected ✓' : '+ Select'}
                 </button>
               </div>
             </article>

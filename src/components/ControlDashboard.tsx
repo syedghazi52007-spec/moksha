@@ -616,11 +616,26 @@ export default function ControlDashboard() {
                             <td className="p-2.5">
                               <div className="flex flex-wrap items-center gap-1.5 font-medium">
                                 <span>{b.client_name}</span>
-                                {(b.package_id || (b.notes || '').startsWith('PACKAGE:')) && (
-                                  <span className="rounded-full bg-[#18120C] px-2 py-0.5 text-[0.62rem] font-semibold uppercase tracking-[0.12em] text-[#EBD39A]">
-                                    Package
-                                  </span>
-                                )}
+                                {(() => {
+                                  const n = b.notes || '';
+                                  const m = n.match(/^PACKAGES \((\d+)\):/);
+                                  const hasPkg = Boolean(b.package_id || m || n.startsWith('PACKAGE:'));
+                                  const hasSvc = n.includes('| SERVICES:');
+                                  return (
+                                    <>
+                                      {hasPkg && (
+                                        <span className="rounded-full bg-[#18120C] px-2 py-0.5 text-[0.62rem] font-semibold uppercase tracking-[0.12em] text-[#EBD39A]">
+                                          {m ? `${m[1]} Packages` : 'Package'}
+                                        </span>
+                                      )}
+                                      {hasSvc && (
+                                        <span className="rounded-full bg-[#F5E8CE] px-2 py-0.5 text-[0.62rem] font-semibold uppercase tracking-[0.1em] text-[#7D5B2B]">
+                                          + Services
+                                        </span>
+                                      )}
+                                    </>
+                                  );
+                                })()}
                               </div>
                               <a href={waLink(`Hi ${b.client_name}, regarding your Moksha token ${b.token_code}`, b.client_phone)} target="_blank" rel="noreferrer" className="text-xs text-[#7D5B2B] underline">
                                 {b.client_phone}

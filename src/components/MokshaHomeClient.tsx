@@ -31,7 +31,7 @@ export default function MokshaHomeClient({
   const [products, setProducts] = useState<ProductItem[]>(initialProducts);
   const [packages, setPackages] = useState<BridalPackage[]>(initialPackages);
   const [selectedServiceIds, setSelectedServiceIds] = useState<number[]>([]);
-  const [selectedPackage, setSelectedPackage] = useState<BridalPackage | null>(null);
+  const [selectedPackageIds, setSelectedPackageIds] = useState<number[]>([]);
   const [formOpen, setFormOpen] = useState(false);
   const [lastToken, setLastToken] = useState<string | undefined>(undefined);
   const [cartOpen, setCartOpen] = useState(false);
@@ -65,17 +65,20 @@ export default function MokshaHomeClient({
   }, []);
 
   function toggleService(id: number) {
-    setSelectedPackage(null);
     setSelectedServiceIds((prev) =>
       prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
     );
   }
 
   function handleSelectPackage(pkg: BridalPackage) {
-    setSelectedPackage(pkg);
-    setSelectedServiceIds([]);
+    setSelectedPackageIds((prev) =>
+      prev.includes(pkg.id) ? prev.filter((id) => id !== pkg.id) : [...prev, pkg.id]
+    );
     setFormOpen(true);
-    document.getElementById('builder')?.scrollIntoView({ behavior: 'smooth' });
+  }
+
+  function removePackage(id: number) {
+    setSelectedPackageIds((prev) => prev.filter((x) => x !== id));
   }
 
   function handleAddProduct(product: ProductItem) {
@@ -128,13 +131,14 @@ export default function MokshaHomeClient({
 
       <StudioParallax />
 
-      <BridalPackages packages={packages} onSelectPackage={handleSelectPackage} />
+      <BridalPackages packages={packages} selectedPackageIds={selectedPackageIds} onSelectPackage={handleSelectPackage} />
 
       <BookingBuilder
         services={services}
+        packages={packages}
         selectedIds={selectedServiceIds}
-        selectedPackage={selectedPackage}
-        onClearPackage={() => setSelectedPackage(null)}
+        selectedPackageIds={selectedPackageIds}
+        onRemovePackage={removePackage}
         formOpen={formOpen}
         onToggle={toggleService}
         onTokenCreated={(token) => setLastToken(token)}
