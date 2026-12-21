@@ -14,7 +14,7 @@ interface BridalPackagesProps {
 export default function BridalPackages({ packages, selectedPackageIds = [], onSelectPackage }: BridalPackagesProps) {
   const scrollerRef = useRef<HTMLDivElement>(null);
 
-  useCenterSpotlight(scrollerRef, packages.length);
+  useCenterSpotlight(scrollerRef, packages.length, { defaultActiveIdx: 0 });
 
   const slide = (dir: -1 | 1) => {
     stepShelfCard(scrollerRef.current, dir, 350);

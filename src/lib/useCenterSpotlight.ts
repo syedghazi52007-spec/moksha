@@ -2,8 +2,42 @@
 
 import { useEffect, type RefObject } from 'react';
 
-function applyDesktopSpotlight(el: HTMLDivElement, idx: number, scrollIntoView = true) {
-  const cards = Array.from(el.querySelectorAll<HTMLElement>('.spot-item'));
+interface SpotlightOptions {
+  defaultActiveIdx?: number;
+}
+
+function getCards(el: HTMLDivElement): HTMLElement[] {
+  return Array.from(el.querySelectorAll<HTMLElement>('.spot-item'));
+}
+
+function revealCard(el: HTMLDivElement, card: HTMLElement, edgeRevealMargin = 96) {
+  const cRect = el.getBoundingClientRect();
+  const r = card.getBoundingClientRect();
+  const maxScroll = Math.max(0, el.scrollWidth - el.clientWidth);
+  if (maxScroll <= 1) return;
+
+  // If card's right side is clipped or near the right viewport edge, pan right smoothly
+  const rightOverflow = r.right + edgeRevealMargin - cRect.right;
+  if (rightOverflow > 0) {
+    const targetLeft = Math.min(maxScroll, el.scrollLeft + rightOverflow);
+    if (Math.abs(targetLeft - el.scrollLeft) > 4) {
+      el.scrollTo({ left: targetLeft, behavior: 'smooth' });
+    }
+    return;
+  }
+
+  // If card's left side is clipped or near the left viewport edge, pan left smoothly
+  const leftOverflow = cRect.left + edgeRevealMargin - r.left;
+  if (leftOverflow > 0) {
+    const targetLeft = Math.max(0, el.scrollLeft - leftOverflow);
+    if (Math.abs(targetLeft - el.scrollLeft) > 4) {
+      el.scrollTo({ left: targetLeft, behavior: 'smooth' });
+    }
+  }
+}
+
+function applyDesktopSpotlight(el: HTMLDivElement, idx: number, shouldReveal = true) {
+  const cards = getCards(el);
   if (!cards.length) return;
   const clamped = Math.max(0, Math.min(cards.length - 1, idx));
   el.dataset.activeIdx = String(clamped);
@@ -19,35 +53,34 @@ function applyDesktopSpotlight(el: HTMLDivElement, idx: number, scrollIntoView =
     }
   });
 
-  if (scrollIntoView) {
-    const target = cards[clamped];
-    const pad = 40;
-    const leftEdge = target.offsetLeft - pad;
-    const rightEdge = target.offsetLeft + target.offsetWidth + pad;
-    if (leftEdge < el.scrollLeft) {
-      el.scrollTo({ left: Math.max(0, leftEdge), behavior: 'smooth' });
-    } else if (rightEdge > el.scrollLeft + el.clientWidth) {
-      const maxScroll = Math.max(0, el.scrollWidth - el.clientWidth);
-      el.scrollTo({ left: Math.min(maxScroll, rightEdge - el.clientWidth), behavior: 'smooth' });
-    }
+  if (shouldReveal) {
+    revealCard(el, cards[clamped], 96);
   }
 }
 
 function clearDesktopSpotlight(el: HTMLDivElement) {
   el.classList.remove('has-kbd-spotlight');
   delete el.dataset.activeIdx;
-  const cards = Array.from(el.querySelectorAll<HTMLElement>('.spot-item'));
-  for (const c of cards) {
+  for (const c of getCards(el)) {
     c.classList.remove('is-active-center', 'is-dim-sibling');
   }
 }
 
 /**
- * - Mobile/touch: auto-lifts & spotlights whichever card sits closest to viewport center while swiping.
- * - Desktop: hovering a card focuses it; pressing ArrowLeft/ArrowRight OR clicking the on-screen
- *   ‹ / › buttons shifts the actual lifted spotlight highlight from card to card!
+ * Unified spotlight engine for ALL horizontal card shelves (Services, Products, Bridal Packages, Gallery):
+ * 1) Desktop mouse hover lifts card & dims siblings (event-delegated so category filters NEVER break it).
+ * 2) Hovering a card near the left/right edge smoothly auto-pans the tray to reveal it and the next card.
+ * 3) On-screen ‹ / › buttons & keyboard ArrowLeft/ArrowRight shift the active spotlight 1-by-1.
+ * 4) defaultActiveIdx (e.g. 0 on Bridal Packages) pre-highlights that card immediately on load.
+ * 5) Mobile/touch automatically lifts whichever card sits closest to viewport center while swiping.
  */
-export function useCenterSpotlight(scrollerRef: RefObject<HTMLDivElement | null>, depsKey: string | number) {
+export function useCenterSpotlight(
+  scrollerRef: RefObject<HTMLDivElement | null>,
+  depsKey: string | number,
+  options: SpotlightOptions = {}
+) {
+  const { defaultActiveIdx } = options;
+
   useEffect(() => {
     const el = scrollerRef.current;
     if (!el) return;
@@ -61,14 +94,17 @@ export function useCenterSpotlight(scrollerRef: RefObject<HTMLDivElement | null>
 
     const applyMobileSpotlight = () => {
       rafId = 0;
-      const cards = Array.from(el.querySelectorAll<HTMLElement>('.spot-item'));
+      const cards = getCards(el);
       if (!cards.length) return;
 
       if (!isMobileLike()) {
-        // Keep desktop spotlight if user is navigating with buttons/arrows
         if (!el.classList.contains('has-kbd-spotlight')) {
-          for (const c of cards) {
-            c.classList.remove('is-active-center', 'is-dim-sibling');
+          if (typeof defaultActiveIdx === 'number' && defaultActiveIdx >= 0 && defaultActiveIdx < cards.length) {
+            applyDesktopSpotlight(el, defaultActiveIdx, false);
+          } else {
+            for (const c of cards) {
+              c.classList.remove('is-active-center', 'is-dim-sibling');
+            }
           }
         }
         return;
@@ -105,29 +141,36 @@ export function useCenterSpotlight(scrollerRef: RefObject<HTMLDivElement | null>
       if (!rafId) rafId = window.requestAnimationFrame(applyMobileSpotlight);
     };
 
-    // Track hovered card so keyboard arrows always start from whichever card mouse is on
-    const cardCleanups: Array<() => void> = [];
-    const bindCardHover = () => {
+    // Event-delegated hover so ANY card (including dynamically filtered/loaded Services) works 100%
+    const onPointerOver = (e: Event) => {
       if (isMobileLike()) return;
-      const cards = Array.from(el.querySelectorAll<HTMLElement>('.spot-item'));
-      cards.forEach((card, idx) => {
-        const onCardEnter = () => {
-          applyDesktopSpotlight(el, idx, false);
-        };
-        card.addEventListener('mouseenter', onCardEnter);
-        cardCleanups.push(() => card.removeEventListener('mouseenter', onCardEnter));
-      });
+      const target = e.target as HTMLElement | null;
+      const card = target?.closest<HTMLElement>('.spot-item');
+      if (!card || !el.contains(card)) return;
+      const cards = getCards(el);
+      const idx = cards.indexOf(card);
+      if (idx === -1) return;
+      if (el.dataset.activeIdx === String(idx) && el.classList.contains('has-kbd-spotlight')) return;
+      applyDesktopSpotlight(el, idx, true);
     };
 
-    const onShelfEnter = () => { isHovered = true; };
+    const onShelfEnter = () => {
+      isHovered = true;
+    };
+
     const onShelfLeave = () => {
       isHovered = false;
-      if (!isMobileLike()) clearDesktopSpotlight(el);
+      if (isMobileLike()) return;
+      if (typeof defaultActiveIdx === 'number' && defaultActiveIdx >= 0) {
+        applyDesktopSpotlight(el, defaultActiveIdx, false);
+      } else {
+        clearDesktopSpotlight(el);
+      }
     };
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (isMobileLike()) return;
-      if (!isHovered && !el.classList.contains('has-kbd-spotlight')) return;
+      if (!isHovered) return;
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
       if (e.key === 'ArrowRight') {
@@ -137,15 +180,25 @@ export function useCenterSpotlight(scrollerRef: RefObject<HTMLDivElement | null>
         e.preventDefault();
         stepShelfCard(el, -1);
       } else if (e.key === 'Escape') {
-        clearDesktopSpotlight(el);
+        if (typeof defaultActiveIdx === 'number' && defaultActiveIdx >= 0) {
+          applyDesktopSpotlight(el, defaultActiveIdx, false);
+        } else {
+          clearDesktopSpotlight(el);
+        }
       }
     };
 
-    bindCardHover();
+    // Initialize state (including Bridal Packages defaultActiveIdx = 0)
+    if (!isMobileLike() && typeof defaultActiveIdx === 'number' && defaultActiveIdx >= 0) {
+      applyDesktopSpotlight(el, defaultActiveIdx, false);
+    } else if (!isMobileLike()) {
+      clearDesktopSpotlight(el);
+    }
     applyMobileSpotlight();
-    const initTimer = window.setTimeout(applyMobileSpotlight, 80);
+    const initTimer = window.setTimeout(applyMobileSpotlight, 90);
 
     el.addEventListener('scroll', schedule, { passive: true });
+    el.addEventListener('mouseover', onPointerOver);
     el.addEventListener('mouseenter', onShelfEnter);
     el.addEventListener('mouseleave', onShelfLeave);
     window.addEventListener('resize', schedule, { passive: true });
@@ -155,18 +208,18 @@ export function useCenterSpotlight(scrollerRef: RefObject<HTMLDivElement | null>
       window.clearTimeout(initTimer);
       if (rafId) window.cancelAnimationFrame(rafId);
       el.removeEventListener('scroll', schedule);
+      el.removeEventListener('mouseover', onPointerOver);
       el.removeEventListener('mouseenter', onShelfEnter);
       el.removeEventListener('mouseleave', onShelfLeave);
       window.removeEventListener('resize', schedule);
       window.removeEventListener('keydown', onKeyDown);
-      for (const fn of cardCleanups) fn();
     };
-  }, [scrollerRef, depsKey]);
+  }, [scrollerRef, depsKey, defaultActiveIdx]);
 }
 
 export function stepShelfCard(el: HTMLDivElement | null, dir: -1 | 1, fallbackPx = 320) {
   if (!el) return;
-  const cards = Array.from(el.querySelectorAll<HTMLElement>('.spot-item'));
+  const cards = getCards(el);
   if (!cards.length) {
     el.scrollBy({ left: dir * fallbackPx, behavior: 'smooth' });
     return;
@@ -194,16 +247,15 @@ export function stepShelfCard(el: HTMLDivElement | null, dir: -1 | 1, fallbackPx
     return;
   }
 
-  // Desktop: move the ACTUAL lifted hover/spotlight highlight to the next/previous card!
   const stored = el.dataset.activeIdx;
   let currentIdx = stored !== undefined ? Number(stored) : -1;
   if (Number.isNaN(currentIdx)) currentIdx = -1;
 
-  // If no card is currently highlighted, start from the first visible card
   if (currentIdx === -1) {
-    const firstVis = cards.findIndex((c) => c.offsetLeft + c.offsetWidth > el.scrollLeft + 24);
-    currentIdx = firstVis >= 0 ? firstVis : 0;
-    applyDesktopSpotlight(el, currentIdx, true);
+    const cRect = el.getBoundingClientRect();
+    const firstVis = cards.findIndex((c) => c.getBoundingClientRect().right > cRect.left + 24);
+    const startIdx = firstVis >= 0 ? firstVis : 0;
+    applyDesktopSpotlight(el, startIdx, true);
     return;
   }
 
