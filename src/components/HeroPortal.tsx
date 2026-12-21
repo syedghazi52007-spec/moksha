@@ -148,23 +148,26 @@ export default function HeroPortal({ onBookNow }: HeroPortalProps) {
         {/* ================= HERO FOREGROUND (MOBILE STACK + DESKTOP OVERLAY) ================= */}
         <div
           ref={embedRef}
-          className="absolute inset-0 z-[4] flex flex-col items-center justify-center pt-[52px] pb-14 text-center md:justify-end md:px-5 md:pt-0 md:pb-7 will-change-transform"
+          className="absolute inset-0 z-[4] flex flex-col items-center justify-center pt-[68px] pb-6 text-center md:justify-end md:px-5 md:pt-0 md:pb-7 will-change-transform"
         >
-          {/* Mobile-only layered dark-light-dark-light luxury gradient canvas (desktop untouched!) */}
+          {/* Mobile-only warm, slightly brightened ambient backdrop (desktop untouched!) */}
           <div
             className="pointer-events-none absolute inset-0 -z-[2] md:hidden"
             style={{
               background: [
-                'radial-gradient(ellipse 85% 36% at 50% 38%, rgba(212,170,96,0.22) 0%, rgba(120,86,36,0.10) 52%, transparent 80%)',
-                'radial-gradient(ellipse 75% 28% at 50% 72%, rgba(198,154,82,0.14) 0%, transparent 72%)',
-                'linear-gradient(180deg, #070503 0%, #140E08 18%, #090604 36%, #1D150C 54%, #0B0805 74%, #161009 88%, #070503 100%)',
+                'radial-gradient(ellipse 92% 44% at 50% 34%, rgba(214,174,104,0.22) 0%, rgba(132,96,46,0.11) 48%, transparent 78%)',
+                'radial-gradient(ellipse 80% 32% at 50% 78%, rgba(196,154,84,0.12) 0%, transparent 72%)',
+                'linear-gradient(180deg, #0E0B08 0%, #17120C 42%, #120D08 75%, #0D0A07 100%)',
               ].join(', '),
             }}
           />
 
-          {/* True seamless video blend: mix-blend-screen turns black pixels 100% transparent!
-              Zero top line, zero bottom line, zero box — portrait & gold elements float directly on canvas. */}
-          <div className="relative -mb-6 flex w-full flex-col items-center md:hidden">
+          {/* Mobile-only seamless blended video:
+              - contrast(1.12) crushes near-black video edge pixels to pure #000
+              - mix-blend-screen makes pure #000 100% transparent so NO rectangle/line ever shows
+              - brightness(1.18) saturate(1.10) makes portrait & golden elements bright & vivid
+              - Positive spacing below guarantees RIVER GARDEN · GUJRAT NEVER overlaps the video */}
+          <div className="relative flex w-full flex-col items-center md:hidden">
             <div className="relative w-full">
               <video
                 autoPlay
@@ -173,28 +176,41 @@ export default function HeroPortal({ onBookNow }: HeroPortalProps) {
                 playsInline
                 preload="metadata"
                 poster="/assets/hero_poster.jpg"
-                className="block h-auto w-full object-cover mix-blend-screen"
+                className="block h-auto w-full object-contain mix-blend-screen"
                 style={{
+                  filter: 'contrast(1.12) brightness(1.18) saturate(1.10)',
                   maskImage:
-                    'linear-gradient(180deg, transparent 0%, #000 18%, #000 72%, transparent 100%)',
+                    'linear-gradient(180deg, transparent 0%, #000 16%, #000 84%, transparent 100%)',
                   WebkitMaskImage:
-                    'linear-gradient(180deg, transparent 0%, #000 18%, #000 72%, transparent 100%)',
+                    'linear-gradient(180deg, transparent 0%, #000 16%, #000 84%, transparent 100%)',
                 }}
               >
                 <source src="/assets/hero_1080p.mp4" type="video/mp4" />
               </video>
             </div>
+
+            {/* Clean lotus divider safely BELOW the video (zero overlap!) */}
+            <div className="mt-3 mb-2 flex items-center gap-3 opacity-90">
+              <span className="h-px w-10 bg-gradient-to-r from-transparent to-[#EBD39A]/65" />
+              <img
+                src="/favicon-96x96.png"
+                alt=""
+                aria-hidden="true"
+                className="h-6 w-6 rounded-full border border-[#EBD39A]/55 object-cover shadow-[0_0_12px_rgba(235,211,154,0.3)]"
+              />
+              <span className="h-px w-10 bg-gradient-to-l from-transparent to-[#EBD39A]/65" />
+            </div>
           </div>
 
           {/* Text + Solid High-Contrast Action Buttons */}
           <div
-            className="relative z-[2] w-full px-4 pb-1 pt-0 md:w-auto md:px-0 md:pb-0 md:pt-0"
+            className="relative z-[2] w-full px-4 pb-1 pt-1 md:w-auto md:px-0 md:pb-0 md:pt-0"
             style={{ textShadow: '0 4px 20px rgba(0,0,0,0.92), 0 1px 4px rgba(0,0,0,0.9)' }}
           >
             <div className="mb-1.5 text-[0.68rem] font-medium uppercase tracking-[0.28em] text-[#EBD39A] md:mb-2 md:text-[0.72rem]">
               River Garden · Gujrat
             </div>
-            <h1 className="font-serif text-[clamp(2.35rem,8.4vw,4.35rem)] font-normal leading-[0.98] tracking-[0.04em] text-[#FFF8EA]">
+            <h1 className="font-serif text-[clamp(2.35rem,8.4vw,4.35rem)] font-normal leading-[0.98] tracking-[0.04em] text-[#FFFBF2]">
               Moksha by Adeela
             </h1>
             <p className="mx-auto mb-5 mt-2 max-w-[460px] text-[clamp(0.9rem,1.3vw,1.06rem)] font-light text-[#F4EAD5]/95 md:mb-5 md:mt-2.5">
