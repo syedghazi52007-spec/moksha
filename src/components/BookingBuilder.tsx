@@ -50,6 +50,13 @@ export default function BookingBuilder({
   const [err, setErr] = useState('');
   const [summaryOpen, setSummaryOpen] = useState(true);
   const [consentAccepted, setConsentAccepted] = useState(false);
+  const [modalOpen, setModalOpen] = useState(false);
+  const [slotPickerOpen, setSlotPickerOpen] = useState(false);
+  const [preferredSlot, setPreferredSlot] = useState('No Preference');
+
+  useEffect(() => {
+    if (formOpen && hasAny) setModalOpen(true);
+  }, [formOpen, hasAny]);
 
   useEffect(() => {
     fetch(`/api/availability?date=${encodeURIComponent(date)}`)
@@ -106,6 +113,7 @@ export default function BookingBuilder({
           preferred_artist: artist,
           package_ids: selectedPackageIds,
           service_ids: selectedIds,
+          preferred_slot: preferredSlot,
         }),
       });
       const data = await res.json();
@@ -359,183 +367,348 @@ export default function BookingBuilder({
             )}
           </div>
 
-          {(hasAny || formOpen) && (
-            <div className="mt-5 border-t border-dashed border-ink/15 pt-5">
-              <div className="mb-3.5 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="mb-1 block text-[0.66rem] font-semibold uppercase tracking-[0.16em] text-muted">
-                    Your Name
-                  </label>
-                  <input
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder="e.g. Ayesha Khan"
-                    className="w-full rounded-xl border border-ink/15 bg-white px-3.5 py-2.5 text-[0.9rem]"
-                  />
+          {hasAny && (
+            <div className="mt-7 rounded-2xl border border-gold/35 bg-[#FBF7EF] p-4 shadow-sm sm:p-5">
+              <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0 flex-1">
+                  <div className="text-[0.68rem] font-semibold uppercase tracking-[0.16em] text-gold-dark">
+                    Selected ({pickedPkgs.length + pickedSvcs.length} item{pickedPkgs.length + pickedSvcs.length === 1 ? '' : 's'})
+                  </div>
+                  <div className="mt-1.5 flex flex-wrap gap-1.5">
+                    {pickedPkgs.map((p) => (
+                      <span
+                        key={`pkg-${p.id}`}
+                        className="inline-flex items-center gap-1.5 rounded-full bg-[#18120C] px-3 py-1 text-[0.74rem] font-medium text-[#EBD39A]"
+                      >
+                        <span>{p.name}</span>
+                        <button
+                          type="button"
+                          onClick={() => onRemovePackage(p.id)}
+                          aria-label={`Remove ${p.name}`}
+                          className="ml-0.5 text-[#EBD39A]/70 hover:text-white"
+                        >
+                          ×
+                        </button>
+                      </span>
+                    ))}
+                    {pickedSvcs.map((s) => (
+                      <span
+                        key={`svc-${s.id}`}
+                        className="inline-flex items-center gap-1.5 rounded-full border border-ink/15 bg-white px-3 py-1 text-[0.74rem] font-medium text-ink"
+                      >
+                        <span>{s.name}</span>
+                        <button
+                          type="button"
+                          onClick={() => onToggle(s.id)}
+                          aria-label={`Remove ${s.name}`}
+                          className="ml-0.5 text-muted hover:text-ink"
+                        >
+                          ×
+                        </button>
+                      </span>
+                    ))}
+                  </div>
                 </div>
-                <div>
-                  <label className="mb-1 block text-[0.66rem] font-semibold uppercase tracking-[0.16em] text-muted">
-                    WhatsApp Phone
-                  </label>
-                  <input
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                    placeholder="03XX-XXXXXXX"
-                    className="w-full rounded-xl border border-ink/15 bg-white px-3.5 py-2.5 text-[0.9rem]"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-[0.66rem] font-semibold uppercase tracking-[0.16em] text-muted">
-                    Appointment Date (PKT)
-                  </label>
-                  <input
-                    type="date"
-                    value={date}
-                    min={getTodayPKT()}
-                    onChange={(e) => setDate(e.target.value)}
-                    className="w-full rounded-xl border border-ink/15 bg-white px-3.5 py-2.5 text-[0.9rem]"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-[0.66rem] font-semibold uppercase tracking-[0.16em] text-muted">
-                    Preferred Artist (Optional)
-                  </label>
-                  <select
-                    value={artist}
-                    onChange={(e) => setArtist(e.target.value)}
-                    className="w-full rounded-xl border border-ink/15 bg-white px-3.5 py-2.5 text-[0.9rem]"
+
+                <div className="flex shrink-0 flex-wrap items-center justify-between gap-4 border-t border-ink/10 pt-3 sm:border-t-0 sm:pt-0">
+                  <div className="text-left sm:text-right">
+                    <div className="text-[0.66rem] uppercase tracking-[0.14em] text-muted">
+                      Estimated Total
+                    </div>
+                    <div className="font-serif text-[1.45rem] leading-tight text-ink">
+                      {formatPKR(total)}
+                    </div>
+                    {discount > 0 && (
+                      <div className="text-[0.7rem] font-medium text-[#245931]">
+                        10% custom bundle off (-{formatPKR(discount)})
+                      </div>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setErr('');
+                      setResult(null);
+                      setModalOpen(true);
+                    }}
+                    className="btn-dark w-full px-6 py-3 text-[0.78rem] sm:w-auto"
                   >
-                    <option>Any Senior Artist</option>
-                    <option>Adeela (Lead)</option>
-                    <option>Sana (Hair & Keratin)</option>
-                    <option>Hira (Aesthetics & Nails)</option>
-                  </select>
+                    Book Now / Apply
+                  </button>
                 </div>
               </div>
+            </div>
+          )}
 
-              <div className="mb-3.5 rounded-xl border border-ink/10 bg-white p-4">
-                {avail && !avail.open ? (
-                  <span className="text-[0.84rem] font-medium text-[#8c2d23]">{avail.reason}</span>
+          {modalOpen && (
+            <div
+              className="fixed inset-0 z-[100] flex items-end justify-center bg-black/65 p-0 backdrop-blur-[2px] sm:items-center sm:p-4"
+              onClick={() => setModalOpen(false)}
+            >
+              <div
+                className="max-h-[92vh] w-full max-w-[580px] overflow-y-auto rounded-t-[26px] border border-gold/30 bg-[#FFFDF9] p-5 shadow-2xl sm:rounded-[24px] sm:p-7"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="mb-4 flex items-start justify-between gap-3 border-b border-ink/10 pb-3.5">
+                  <div>
+                    <div className="text-[0.66rem] font-semibold uppercase tracking-[0.18em] text-gold-dark">
+                      Moksha by Adeela
+                    </div>
+                    <h3 className="mt-0.5 font-serif text-[1.6rem] leading-tight text-ink">
+                      Complete Booking Request
+                    </h3>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setModalOpen(false)}
+                    aria-label="Close booking form"
+                    className="rounded-full border border-ink/15 px-3 py-1 text-sm text-ink/70 hover:bg-ink/5 hover:text-ink"
+                  >
+                    ×
+                  </button>
+                </div>
+
+                {result ? (
+                  <div className="rounded-2xl bg-obsidian p-6 text-center text-white">
+                    <div className="text-[0.68rem] uppercase tracking-[0.2em] text-[#EBD39A]">
+                      Booking Request Received
+                    </div>
+                    <div className="mt-2 font-serif text-[2rem] tracking-[0.06em] text-[#F1DDB0]">
+                      {result.token}
+                    </div>
+                    <p className="mx-auto mt-2 max-w-[380px] text-[0.82rem] leading-relaxed text-[#E4D4BA]/85">
+                      Our receptionist will review your request for <strong>{date}</strong>, allot your confirmed time slot, and message you on WhatsApp.
+                    </p>
+                    <div className="mt-5 flex flex-wrap justify-center gap-2.5">
+                      <a
+                        href={result.waUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="btn-gold px-5 py-2.5 text-[0.74rem]"
+                      >
+                        Open WhatsApp
+                      </a>
+                      <a
+                        href={`/track?token=${encodeURIComponent(result.token)}`}
+                        className="inline-flex items-center rounded-full border border-[#CFA660]/45 px-5 py-2.5 text-[0.74rem] font-semibold uppercase tracking-[0.1em] text-[#F1DDB0] transition hover:bg-[#CFA660]/15"
+                      >
+                        Track Token
+                      </a>
+                    </div>
+                  </div>
                 ) : (
                   <>
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-[0.74rem] font-medium text-muted">
-                      <span>Time Availability · {date} ({avail?.hours || '11:00 AM – 7:30 PM'} PKT)</span>
-                      {typeof avail?.active_bookings === 'number' && (
+                    <div className="mb-4 rounded-xl border border-ink/10 bg-[#FBF7EF] p-3 text-[0.78rem]">
+                      <div className="flex items-center justify-between font-medium text-ink">
+                        <span>{pickedPkgs.length} package{pickedPkgs.length === 1 ? '' : 's'} · {pickedSvcs.length} service{pickedSvcs.length === 1 ? '' : 's'}</span>
+                        <strong className="text-[0.9rem]">{formatPKR(total)}</strong>
+                      </div>
+                      <div className="mt-1 text-[0.72rem] text-muted">
+                        {[...pickedPkgs.map((p) => p.name), ...pickedSvcs.map((s) => s.name)].join(' · ')}
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <div>
+                        <label className="mb-1 block text-[0.72rem] font-semibold uppercase tracking-[0.1em] text-muted">
+                          Full Name
+                        </label>
+                        <input
+                          value={name}
+                          onChange={(e) => setName(e.target.value)}
+                          placeholder="e.g. Ayesha Khan"
+                          className="w-full rounded-xl border border-ink/15 bg-white px-3.5 py-2.5 text-[0.9rem] outline-none focus:border-gold"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-[0.72rem] font-semibold uppercase tracking-[0.1em] text-muted">
+                          WhatsApp Phone
+                        </label>
+                        <input
+                          value={phone}
+                          onChange={(e) => setPhone(e.target.value)}
+                          placeholder="03XX-XXXXXXX"
+                          className="w-full rounded-xl border border-ink/15 bg-white px-3.5 py-2.5 text-[0.9rem] outline-none focus:border-gold"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-[0.72rem] font-semibold uppercase tracking-[0.1em] text-muted">
+                          Preferred Date
+                        </label>
+                        <input
+                          type="date"
+                          value={date}
+                          min={getTodayPKT()}
+                          onChange={(e) => {
+                            setDate(e.target.value);
+                            setPreferredSlot('No Preference');
+                          }}
+                          className="w-full rounded-xl border border-ink/15 bg-white px-3.5 py-2.5 text-[0.9rem] outline-none focus:border-gold"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-[0.72rem] font-semibold uppercase tracking-[0.1em] text-muted">
+                          Preferred Artist (Optional)
+                        </label>
+                        <select
+                          value={artist}
+                          onChange={(e) => setArtist(e.target.value)}
+                          className="w-full rounded-xl border border-ink/15 bg-white px-3.5 py-2.5 text-[0.9rem] outline-none focus:border-gold"
+                        >
+                          <option>Any Senior Artist</option>
+                          <option>Adeela (Lead)</option>
+                          <option>Sana (Hair &amp; Keratin)</option>
+                          <option>Hira (Aesthetics &amp; Nails)</option>
+                        </select>
+                      </div>
+                    </div>
+
+                    {avail && !avail.open && (
+                      <div className="mt-3 rounded-xl border border-[#e6c2bd] bg-[#fdf3f2] px-3.5 py-2.5 text-[0.82rem] font-medium text-[#8c2d23]">
+                        {avail.reason}
+                      </div>
+                    )}
+
+                    <div className="mt-3.5">
+                      <button
+                        type="button"
+                        onClick={() => setSlotPickerOpen((v) => !v)}
+                        className="flex w-full items-center justify-between rounded-xl border border-ink/15 bg-white px-3.5 py-2.5 text-left text-[0.82rem] font-medium text-ink transition hover:border-gold/60"
+                      >
                         <span>
-                          {avail.active_bookings} active booking{avail.active_bookings === 1 ? '' : 's'}
-                          {avail.pending_unslotted ? ` (${avail.pending_unslotted} awaiting slot)` : ''}
+                          Preferred Slot (Optional)
+                          {preferredSlot !== 'No Preference' && (
+                            <span className="ml-2 rounded-full bg-[#18120C] px-2 py-0.5 text-[0.68rem] text-[#EBD39A]">
+                              {preferredSlot}
+                            </span>
+                          )}
                         </span>
+                        <span className="text-xs text-muted">{slotPickerOpen ? 'Hide ▲' : 'View Slots ▼'}</span>
+                      </button>
+
+                      {slotPickerOpen && avail?.open !== false && (
+                        <div className="mt-2 rounded-xl border border-ink/10 bg-[#FAF8F4] p-3.5 text-[0.76rem]">
+                          <div className="mb-2 flex flex-wrap items-center justify-between gap-1 text-muted">
+                            <span>{date} · {avail?.hours || '11:00 AM – 7:30 PM'} PKT</span>
+                            {avail?.active_bookings ? (
+                              <span>{avail.active_bookings} active booking{avail.active_bookings === 1 ? '' : 's'}</span>
+                            ) : null}
+                          </div>
+
+                          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                            <div className="rounded-lg bg-white p-2.5">
+                              <div className="text-[0.64rem] font-semibold uppercase tracking-[0.12em] text-[#8c2d23]">
+                                Already Booked
+                              </div>
+                              {avail?.booked_slots?.length ? (
+                                <div className="mt-1 flex flex-wrap gap-1">
+                                  {avail.booked_slots.map((s) => (
+                                    <span key={s.label} className="rounded-full border border-[#e3c7b2] bg-[#fcf3eb] px-2 py-0.5 text-[0.7rem] text-[#7c4a26]">
+                                      {s.label}
+                                    </span>
+                                  ))}
+                                </div>
+                              ) : (
+                                <div className="mt-1 text-[0.72rem] text-muted">No exact slots booked yet.</div>
+                              )}
+                            </div>
+
+                            <div className="rounded-lg bg-white p-2.5">
+                              <div className="text-[0.64rem] font-semibold uppercase tracking-[0.12em] text-[#245931]">
+                                Free Windows
+                              </div>
+                              {avail?.free_slots?.length ? (
+                                <div className="mt-1 flex flex-wrap gap-1">
+                                  {avail.free_slots.map((s) => (
+                                    <span key={s.label} className="rounded-full border border-[#b7d6ba] bg-[#eef7ef] px-2 py-0.5 text-[0.7rem] text-[#245931]">
+                                      {s.label}
+                                    </span>
+                                  ))}
+                                </div>
+                              ) : (
+                                <div className="mt-1 text-[0.72rem] text-[#8c2d23]">Day looks full.</div>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="mt-2.5">
+                            <div className="mb-1.5 text-[0.68rem] font-semibold uppercase tracking-[0.1em] text-muted">
+                              Which window suits you best? (Final time confirmed on WhatsApp)
+                            </div>
+                            <div className="flex flex-wrap gap-1.5">
+                              {[
+                                'No Preference',
+                                'Morning (11 AM – 1 PM)',
+                                'Afternoon (1 PM – 4 PM)',
+                                'Evening (4 PM – 7:30 PM)',
+                                ...(avail?.booked_slots?.length
+                                  ? [
+                                      `Before ${avail.booked_slots[0].label.split('–')[0].trim()}`,
+                                      `After ${avail.booked_slots[avail.booked_slots.length - 1].label.split('–')[1].trim()}`,
+                                    ]
+                                  : []),
+                              ].map((opt) => (
+                                <button
+                                  key={opt}
+                                  type="button"
+                                  onClick={() => setPreferredSlot(opt)}
+                                  className={`rounded-full px-3 py-1 text-[0.72rem] font-medium transition ${
+                                    preferredSlot === opt
+                                      ? 'bg-[#18120C] text-[#EBD39A]'
+                                      : 'border border-ink/15 bg-white text-ink hover:border-gold'
+                                  }`}
+                                >
+                                  {opt}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        </div>
                       )}
                     </div>
 
-                    <div className="mt-2 flex h-2.5 gap-1 overflow-hidden rounded-full bg-[#efe7d8]">
-                      <div className="bg-[#b08968]" style={{ width: `${avail?.booked_pct ?? 0}%` }} />
-                      <div className="flex-1 bg-[#9fc5a2]" />
+                    <label className="mt-3.5 flex cursor-pointer items-start gap-2.5 rounded-xl border border-ink/10 bg-[#FBF7EF] px-3.5 py-2.5 text-[0.76rem] leading-snug text-ink/80">
+                      <input
+                        type="checkbox"
+                        checked={consentAccepted}
+                        onChange={(e) => setConsentAccepted(e.target.checked)}
+                        className="mt-0.5 h-4 w-4 shrink-0 accent-[#18120C]"
+                      />
+                      <span>
+                        I agree to the{' '}
+                        <a href="/about#privacy" target="_blank" rel="noreferrer" className="font-semibold underline hover:text-gold-dark">
+                          Privacy Policy
+                        </a>{' '}
+                        and{' '}
+                        <a href="/about#terms" target="_blank" rel="noreferrer" className="font-semibold underline hover:text-gold-dark">
+                          Booking Terms
+                        </a>
+                        , and consent to receive my confirmed time slot &amp; token on WhatsApp.
+                      </span>
+                    </label>
+
+                    {err && <p className="mt-2.5 text-[0.82rem] font-medium text-[#8c2d23]">{err}</p>}
+
+                    <div className="mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between">
+                      <button
+                        type="button"
+                        onClick={() => setModalOpen(false)}
+                        className="rounded-full border border-ink/15 px-4 py-2.5 text-[0.78rem] font-medium text-muted hover:bg-ink/5"
+                      >
+                        Back to Services
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleSubmit}
+                        disabled={submitting}
+                        className="btn-dark w-full px-6 py-2.5 text-[0.78rem] sm:w-auto"
+                      >
+                        {submitting ? 'Generating Token…' : 'Confirm & Request Token'}
+                      </button>
                     </div>
-
-                    <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                      <div>
-                        <div className="mb-1 text-[0.66rem] font-semibold uppercase tracking-[0.14em] text-[#8c2d23]">
-                          Already Booked
-                        </div>
-                        {avail?.booked_slots?.length ? (
-                          <div className="flex flex-wrap gap-1.5">
-                            {avail.booked_slots.map((slot) => (
-                              <span key={slot.label} className="rounded-full border border-[#d7b59a] bg-[#fdf2e9] px-2.5 py-0.5 text-[0.72rem] font-medium text-[#7c4a26]">
-                                {slot.label}
-                              </span>
-                            ))}
-                          </div>
-                        ) : (
-                          <div className="text-[0.74rem] text-muted">No exact slots booked yet.</div>
-                        )}
-                      </div>
-
-                      <div>
-                        <div className="mb-1 text-[0.66rem] font-semibold uppercase tracking-[0.14em] text-[#2f6f3e]">
-                          Available Windows
-                        </div>
-                        {avail?.free_slots?.length ? (
-                          <div className="flex flex-wrap gap-1.5">
-                            {avail.free_slots.map((slot) => (
-                              <span key={slot.label} className="rounded-full border border-[#a9d0ad] bg-[#eef7ef] px-2.5 py-0.5 text-[0.72rem] font-medium text-[#245931]">
-                                {slot.label}
-                              </span>
-                            ))}
-                          </div>
-                        ) : (
-                          <div className="text-[0.74rem] font-medium text-[#8c2d23]">Day looks full — receptionist will advise.</div>
-                        )}
-                      </div>
-                    </div>
-
-                    <p className="mt-2.5 text-[0.73rem] leading-snug text-muted">
-                      Agree with the open windows above? Click <strong>Confirm &amp; Request Token</strong> — our receptionist will allot your exact confirmed time slot and message you on WhatsApp with your token &amp; tracking link.
-                    </p>
                   </>
                 )}
               </div>
-
-              <label className="mb-3.5 flex cursor-pointer items-start gap-2.5 rounded-xl border border-ink/10 bg-[#FBF6EC] px-3.5 py-2.5 text-[0.78rem] leading-snug text-ink/80">
-                <input
-                  type="checkbox"
-                  checked={consentAccepted}
-                  onChange={(e) => setConsentAccepted(e.target.checked)}
-                  className="mt-0.5 h-4 w-4 shrink-0 accent-[#120D09]"
-                />
-                <span>
-                  I agree to the{' '}
-                  <a href="/about#privacy" target="_blank" rel="noreferrer" className="font-semibold underline hover:text-gold-dark">
-                    Privacy Policy
-                  </a>{' '}
-                  and{' '}
-                  <a href="/about#terms" target="_blank" rel="noreferrer" className="font-semibold underline hover:text-gold-dark">
-                    Booking Terms
-                  </a>
-                  , and consent to receive my token status and appointment confirmation on WhatsApp.
-                </span>
-              </label>
-
-              {err && <p className="mb-3 text-[0.84rem] text-[#8c2d23]">{err}</p>}
-
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <span className="text-[0.82rem] text-muted">
-                  The salon assigns your final approximate time window on WhatsApp.
-                </span>
-                <button onClick={handleSubmit} disabled={submitting} className="btn-dark">
-                  {submitting ? 'Generating Token…' : 'Confirm & Request Token'}
-                </button>
-              </div>
-
-              {result && (
-                <div className="mt-4 rounded-2xl border border-[#CFA660]/40 bg-obsidian p-5 text-white">
-                  <div className="text-[0.68rem] uppercase tracking-[0.2em] text-[#EBD39A]">
-                    Booking Request Received
-                  </div>
-                  <div className="mt-1 font-serif text-[1.6rem] tracking-[0.06em] text-[#F1DDB0]">
-                    {result.token}
-                  </div>
-                  <p className="mt-1 text-[0.8rem] text-[#E4D4BA]/85">
-                    Our receptionist will confirm your exact time slot for <strong>{date}</strong> and message you on WhatsApp.
-                  </p>
-                  <div className="mt-3 flex flex-wrap gap-2.5">
-                    <a
-                      href={result.waUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="btn-gold px-4 py-2 text-[0.72rem]"
-                    >
-                      Open WhatsApp
-                    </a>
-                    <a
-                      href={`/track?token=${encodeURIComponent(result.token)}`}
-                      className="inline-flex items-center rounded-full border border-[#CFA660]/45 px-4 py-2 text-[0.72rem] font-semibold uppercase tracking-[0.1em] text-[#F1DDB0] transition hover:bg-[#CFA660]/15"
-                    >
-                      Track Token
-                    </a>
-                  </div>
-                </div>
-              )}
             </div>
           )}
         </div>

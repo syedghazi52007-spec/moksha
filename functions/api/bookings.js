@@ -15,6 +15,7 @@ export async function onRequestPost({ request, env }) {
     const client_phone = normalizePKPhone(body.client_phone);
     const booking_date = String(body.booking_date || '').trim();
     const preferred_artist = String(body.preferred_artist || 'Any Senior Artist').trim();
+    const preferred_slot = String(body.preferred_slot || '').trim().slice(0, 120);
 
     const rawPkgIds = Array.isArray(body.package_ids)
       ? body.package_ids
@@ -115,6 +116,9 @@ export async function onRequestPost({ request, env }) {
     }
     if (pickedSvcs.length) {
       noteParts.push(`SERVICES: ${pickedSvcs.map((s) => s.name).join(', ')}`);
+    }
+    if (preferred_slot && preferred_slot !== 'No Preference') {
+      noteParts.push(`PREF SLOT: ${preferred_slot}`);
     }
     const notes = noteParts.join(' | ');
     const primaryPackageId = pickedPkgs.length ? Number(pickedPkgs[0].id) : null;

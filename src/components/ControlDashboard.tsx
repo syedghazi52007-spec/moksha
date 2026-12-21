@@ -2,10 +2,10 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { formatPKR, waLink } from '@/lib/format';
+import { formatPKR, getTodayPKT, waLink } from '@/lib/format';
 import type { BookingRecord, BookingStatus, BridalPackage, ProductItem, ServiceItem } from '@/lib/types';
 
-type Tab = 'overview' | 'queue' | 'orders' | 'packages' | 'gallery' | 'categories' | 'services' | 'products' | 'settings';
+type Tab = 'overview' | 'schedule' | 'queue' | 'orders' | 'packages' | 'gallery' | 'categories' | 'services' | 'products' | 'settings';
 
 interface OrderRecord {
   id: number;
@@ -122,6 +122,27 @@ function computeDayWindows(dayBookings: BookingRecord[], openHHMM = '11:00', clo
     booked: booked.map(([s, e]) => ({ start: minToHHMM(s), end: minToHHMM(e), label: `${fmtMin12(s)} – ${fmtMin12(e)}` })),
     free: free.map(([s, e]) => ({ start: minToHHMM(s), end: minToHHMM(e), label: `${fmtMin12(s)} – ${fmtMin12(e)}` })),
   };
+}
+
+
+function statusBadgeClass(status: string): string {
+  switch (status) {
+    case 'confirmed':
+      return 'border-[#C7D9CA] bg-[#F2F7F3] text-[#2F5E39]';
+    case 'in_chair':
+      return 'border-[#D5C39F] bg-[#FAF4E8] text-[#6E5220]';
+    case 'waiting':
+      return 'border-[#D6D3CB] bg-[#F4F3EF] text-[#4A463E]';
+    case 'completed':
+      return 'border-[#C9D3DC] bg-[#F1F5F8] text-[#35506A]';
+    case 'cancelled':
+    case 'no_show':
+      return 'border-[#E5CACA] bg-[#FAF2F2] text-[#7D3232]';
+    case 'late':
+      return 'border-[#E5D2B5] bg-[#FCF5EA] text-[#7B521C]';
+    default: // pending
+      return 'border-[#E2D8C5] bg-[#FAF7F0] text-[#6B5430]';
+  }
 }
 
 export default function ControlDashboard() {
@@ -316,6 +337,13 @@ export default function ControlDashboard() {
   }
 
   const [slotDrafts, setSlotDrafts] = useState<Record<number, { start: string; end: string }>>({});
+  const [queueDateMode, setQueueDateMode] = useState<'today' | 'upcoming' | 'past' | 'all' | 'custom'>('today');
+  const [queueCustomDate, setQueueCustomDate] = useState(() => getTodayPKT());
+  const [queueStatusFilter, setQueueStatusFilter] = useState<string>('all');
+  const [scheduleDate, setScheduleDate] = useState(() => getTodayPKT());
+  const [activeBookingId, setActiveBookingId] = useState<number | null>(null);
+  const [editingDetails, setEditingDetails] = useState(false);
+  const [editStatusDraft, setEditStatusDraft] = useState<BookingStatus>('pending');
 
   async function updateBookingStatus(id: number, status: BookingStatus) {
     await fetch('/api/control/queue', {
@@ -346,6 +374,47 @@ export default function ControlDashboard() {
       loadAll();
     } else {
       flash('Could not save time slot. Please try again.');
+    }
+  }
+
+  function openBookingModal(b: BookingRecord, startEditing = false) {
+    setActiveBookingId(b.id);
+    setEditingDetails(startEditing);
+    setEditStatusDraft(b.status);
+    setSlotDrafts((prev) => ({
+      ...prev,
+      [b.id]: {
+        start: prev[b.id]?.start ?? b.assigned_window_start ?? '',
+        end: prev[b.id]?.end ?? b.assigned_window_end ?? '',
+      },
+    }));
+  }
+
+  async function saveBookingDetails(b: BookingRecord) {
+    const start = slotDrafts[b.id]?.start ?? b.assigned_window_start ?? '';
+    const end = slotDrafts[b.id]?.end ?? b.assigned_window_end ?? '';
+    if ((start || end) && (!start || !end || start >= end)) {
+      flash('Please provide both start and end time (end must be after start).');
+      return;
+    }
+    const nextStatus: BookingStatus =
+      start && end && editStatusDraft === 'pending' ? 'confirmed' : editStatusDraft;
+    const res = await fetch('/api/control/queue', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        id: b.id,
+        status: nextStatus,
+        assigned_window_start: start || null,
+        assigned_window_end: end || null,
+      }),
+    });
+    if (res.ok) {
+      flash(`Saved ${b.token_code}${start && end ? ` · ${fmtHHMM12(start)} – ${fmtHHMM12(end)}` : ''}.`);
+      setEditingDetails(false);
+      loadAll();
+    } else {
+      flash('Could not save changes. Please try again.');
     }
   }
 
@@ -608,33 +677,62 @@ export default function ControlDashboard() {
     );
   }
 
+  const todayPKT = getTodayPKT();
+  const activeBooking = bookings.find((b) => b.id === activeBookingId) || null;
+  const filteredQueueBookings = bookings
+    .filter((b) => {
+      if (queueDateMode === 'today') return b.booking_date === todayPKT;
+      if (queueDateMode === 'upcoming') return b.booking_date > todayPKT;
+      if (queueDateMode === 'past') return b.booking_date < todayPKT;
+      if (queueDateMode === 'custom') return b.booking_date === queueCustomDate;
+      return true;
+    })
+    .filter((b) => queueStatusFilter === 'all' || b.status === queueStatusFilter)
+    .sort((a, b) => {
+      const dCmp = a.booking_date.localeCompare(b.booking_date);
+      if (dCmp !== 0) return queueDateMode === 'past' ? -dCmp : dCmp;
+      return (a.assigned_window_start || '99:99').localeCompare(b.assigned_window_start || '99:99');
+    });
+
+  const scheduleBookings = bookings
+    .filter((b) => b.booking_date === scheduleDate && !['cancelled', 'expired'].includes(b.status))
+    .sort((a, b) => (a.assigned_window_start || '99:99').localeCompare(b.assigned_window_start || '99:99'));
+  const scheduleWindows = computeDayWindows(scheduleBookings, '11:00', '19:30');
+  const scheduleRevenue = scheduleBookings.reduce((s, b) => s + Number(b.total_pkr || 0), 0);
+
   return (
-    <div className="min-h-screen bg-[#f4efe7] text-[#18120C]">
-      <header className="flex items-center justify-between bg-[#FFFBF4] px-5 py-3.5 text-[#1A130D] border-b border-[#C7A15E]/35 shadow-sm">
+    <div className="min-h-screen bg-[#F5F4F0] text-[#1C1915]">
+      <header className="sticky top-0 z-30 flex items-center justify-between border-b border-[#E5E1D8] bg-white/95 px-4 py-3 backdrop-blur sm:px-6">
         <div className="flex items-center gap-3">
-          <strong className="font-serif text-[1.35rem] tracking-wide text-[#7D5B2B]">Moksha Control</strong>
-          <span className="hidden rounded-full border border-[#CFA660]/40 bg-[#F5E8CE] px-2.5 py-0.5 text-[0.65rem] font-semibold uppercase tracking-[0.12em] text-[#7D5B2B] sm:inline">
-            Secure · Server-Verified
+          <strong className="font-serif text-[1.28rem] tracking-wide text-[#18120C]">Moksha Control</strong>
+          <span className="hidden rounded-md border border-[#E5E1D8] bg-[#FAF9F6] px-2 py-0.5 text-[0.62rem] font-semibold uppercase tracking-[0.12em] text-[#6B6356] sm:inline">
+            Tracking System
           </span>
         </div>
         <div className="flex items-center gap-3 text-[0.8rem]">
-          <Link href="/" className="text-[#5A4632] hover:text-[#7D5B2B] font-medium">View Site</Link>
-          <button onClick={logout} className="rounded-full border border-[#C7A15E]/50 px-3.5 py-1 text-[#7D5B2B] hover:bg-[#F5E8CE]">Logout</button>
+          <Link href="/" className="font-medium text-[#5A5348] transition hover:text-[#18120C]">View Site</Link>
+          <button
+            onClick={logout}
+            className="rounded-lg border border-[#DDD8CE] bg-white px-3 py-1.5 font-medium text-[#4A443B] transition hover:bg-[#F5F4F0]"
+          >
+            Logout
+          </button>
         </div>
       </header>
 
       {msg && (
-        <div className="mx-auto mt-3 max-w-[1320px] px-5">
-          <div className="rounded-xl border border-[#CFA660] bg-[#F4E7CC] border-[#C7A15E] px-4 py-2.5 text-sm font-medium text-[#5C411D]">
+        <div className="mx-auto mt-3 max-w-[1360px] px-4 sm:px-6">
+          <div className="rounded-lg border border-[#D8CEBA] bg-[#FBF9F4] px-4 py-2 text-[0.82rem] font-medium text-[#3F3629]">
             {msg}
           </div>
         </div>
       )}
 
-      <div className="mx-auto flex max-w-[1320px] flex-col gap-5 p-5 md:flex-row">
-        <aside className="flex flex-row gap-2 overflow-x-auto md:w-[225px] md:flex-col">
+      <div className="mx-auto flex max-w-[1360px] flex-col gap-5 p-4 sm:p-6 md:flex-row">
+        <aside className="flex flex-row gap-1.5 overflow-x-auto pb-1 md:w-[220px] md:shrink-0 md:flex-col md:pb-0">
           {([
             ['overview', 'Overview & Logs'],
+            ['schedule', 'Daily Schedule'],
             ['queue', `Live Queue (${bookings.length})`],
             ['orders', `Product Orders (${orders.length})`],
             ['packages', `Packages (${packages.length})`],
@@ -647,10 +745,10 @@ export default function ControlDashboard() {
             <button
               key={k}
               onClick={() => setTab(k)}
-              className={`whitespace-nowrap rounded-xl px-4 py-2.5 text-left text-[0.84rem] font-medium transition ${
+              className={`whitespace-nowrap rounded-lg px-3.5 py-2 text-left text-[0.82rem] transition ${
                 tab === k
-                  ? 'bg-gradient-to-r from-[#EBD39A] to-[#DEC07D] text-[#18120C] shadow-sm font-semibold'
-                  : 'border border-[#CFA660]/25 bg-white text-[#18120C] hover:bg-[#EFE3CC]'
+                  ? 'bg-[#18120C] font-semibold text-[#F1DDB0] shadow-sm'
+                  : 'border border-transparent text-[#524B41] hover:border-[#E5E1D8] hover:bg-white'
               }`}
             >
               {label}
@@ -658,7 +756,7 @@ export default function ControlDashboard() {
           ))}
         </aside>
 
-        <main className="flex-1 rounded-2xl border border-[#CFA660]/30 bg-white p-5 shadow-sm">
+        <main className="min-w-0 flex-1 rounded-2xl border border-[#E5E1D8] bg-white p-4 shadow-[0_1px_2px_rgba(0,0,0,0.03)] sm:p-6">
           {tab === 'overview' && (
             <div className="space-y-6">
               <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
@@ -710,160 +808,464 @@ export default function ControlDashboard() {
             </div>
           )}
 
-          {tab === 'queue' && (
-            <div>
-              <h2 className="mb-1 font-serif text-[1.6rem]">Live Bookings &amp; Queue (Date-Wise)</h2>
-              <p className="mb-4 text-[0.82rem] text-slate-600">
-                Assign each client an exact time slot from the free windows below, then click <strong>WhatsApp</strong> to send their pre-filled confirmation, highlighted token, and tracking link.
-              </p>
-              {sortedBookingDates.length ? sortedBookingDates.map((d) => {
-                const dayList = bookingsByDate[d];
-                const { booked, free } = computeDayWindows(dayList, '11:00', '19:30');
-                return (
-                  <div key={d} className="mb-6">
-                    <div className="mb-2 rounded-xl bg-[#F5E8CE] px-4 py-2.5 text-[#6B4E23]">
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold uppercase tracking-[0.12em]">
-                        <span>{d}</span>
-                        <span>{dayList.length} Booking{dayList.length > 1 ? 's' : ''} · Hours 11:00 AM – 7:30 PM</span>
+          {tab === 'schedule' && (
+            <div className="space-y-5">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <h2 className="font-serif text-[1.55rem] text-[#18120C]">Daily Schedule</h2>
+                  <p className="text-[0.8rem] text-[#6B6356]">
+                    Check daily appointments, open hours (11:00 AM – 7:30 PM), and free windows.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setScheduleDate(todayPKT)}
+                    className={`rounded-lg border px-3 py-1.5 text-[0.78rem] font-medium transition ${
+                      scheduleDate === todayPKT
+                        ? 'border-[#18120C] bg-[#18120C] text-[#F1DDB0]'
+                        : 'border-[#DDD8CE] bg-white text-[#4A443B] hover:bg-[#F5F4F0]'
+                    }`}
+                  >
+                    Today
+                  </button>
+                  <input
+                    type="date"
+                    value={scheduleDate}
+                    onChange={(e) => setScheduleDate(e.target.value)}
+                    className="rounded-lg border border-[#DDD8CE] bg-white px-3 py-1.5 text-[0.82rem] text-[#1C1915]"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                <div className="rounded-xl border border-[#E5E1D8] bg-[#FAF9F6] p-3.5">
+                  <div className="text-[0.66rem] font-semibold uppercase tracking-[0.12em] text-[#7A7164]">Appointments</div>
+                  <div className="mt-1 font-serif text-[1.6rem] text-[#18120C]">{scheduleBookings.length}</div>
+                </div>
+                <div className="rounded-xl border border-[#E5E1D8] bg-[#FAF9F6] p-3.5">
+                  <div className="text-[0.66rem] font-semibold uppercase tracking-[0.12em] text-[#7A7164]">Confirmed</div>
+                  <div className="mt-1 font-serif text-[1.6rem] text-[#2F5E39]">
+                    {scheduleBookings.filter((b) => b.status === 'confirmed' || b.status === 'in_chair').length}
+                  </div>
+                </div>
+                <div className="rounded-xl border border-[#E5E1D8] bg-[#FAF9F6] p-3.5">
+                  <div className="text-[0.66rem] font-semibold uppercase tracking-[0.12em] text-[#7A7164]">Awaiting Slot</div>
+                  <div className="mt-1 font-serif text-[1.6rem] text-[#7B521C]">
+                    {scheduleBookings.filter((b) => !b.assigned_window_start || !b.assigned_window_end).length}
+                  </div>
+                </div>
+                <div className="rounded-xl border border-[#E5E1D8] bg-[#FAF9F6] p-3.5">
+                  <div className="text-[0.66rem] font-semibold uppercase tracking-[0.12em] text-[#7A7164]">Est. Revenue</div>
+                  <div className="mt-1 font-serif text-[1.35rem] text-[#18120C]">{formatPKR(scheduleRevenue)}</div>
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-[#E5E1D8] bg-[#FAF9F6] p-3.5 text-[0.78rem]">
+                <div className="flex flex-wrap gap-x-6 gap-y-1.5">
+                  <span>
+                    <strong className="text-[#2F5E39]">Open Windows:</strong>{' '}
+                    {scheduleWindows.free.length ? scheduleWindows.free.map((w) => w.label).join(' · ') : 'Full day booked'}
+                  </span>
+                  <span>
+                    <strong className="text-[#6E5220]">Booked:</strong>{' '}
+                    {scheduleWindows.booked.length ? scheduleWindows.booked.map((w) => w.label).join(' · ') : 'None yet'}
+                  </span>
+                </div>
+              </div>
+
+              <div className="divide-y divide-[#EDE9E1] rounded-xl border border-[#E5E1D8] bg-white">
+                {Array.from({ length: 9 }, (_, i) => 11 + i).map((hr) => {
+                  const slotStart = hr * 60;
+                  const slotEnd = (hr + 1) * 60;
+                  const matching = scheduleBookings.filter((b) => {
+                    const s = slotToMin(b.assigned_window_start);
+                    const e = slotToMin(b.assigned_window_end);
+                    return s !== null && e !== null && s < slotEnd && e > slotStart;
+                  });
+                  return (
+                    <div key={hr} className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center">
+                      <div className="w-24 shrink-0 font-mono text-[0.76rem] font-semibold text-[#6B6356]">
+                        {fmtMin12(slotStart)}
                       </div>
-                      <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[0.74rem]">
-                        <span>
-                          <strong className="text-[#245931]">Free:</strong>{' '}
-                          {free.length ? free.map((s) => s.label).join(' · ') : 'No open window left'}
-                        </span>
-                        {booked.length > 0 && (
-                          <span>
-                            <strong className="text-[#8c2d23]">Booked:</strong>{' '}
-                            {booked.map((s) => s.label).join(' · ')}
-                          </span>
+                      <div className="flex flex-1 flex-wrap gap-2">
+                        {matching.length ? (
+                          matching.map((b) => (
+                            <button
+                              key={b.id}
+                              type="button"
+                              onClick={() => openBookingModal(b)}
+                              className="flex items-center gap-2 rounded-lg border border-[#D5C39F] bg-[#FAF6ED] px-3 py-1.5 text-left text-[0.78rem] transition hover:border-[#B59150]"
+                            >
+                              <span className="font-mono font-semibold text-[#18120C]">{b.token_code}</span>
+                              <span className="font-medium text-[#3F3629]">{b.client_name}</span>
+                              <span className="text-[0.7rem] text-[#6B6356]">
+                                {fmtHHMM12(b.assigned_window_start)} – {fmtHHMM12(b.assigned_window_end)}
+                              </span>
+                            </button>
+                          ))
+                        ) : (
+                          <span className="text-[0.76rem] text-[#9A9285]">Open</span>
                         )}
                       </div>
                     </div>
-                    <div className="space-y-2.5">
-                      {dayList.map((b) => {
-                        const draftStart = slotDrafts[b.id]?.start ?? b.assigned_window_start ?? '';
-                        const draftEnd = slotDrafts[b.id]?.end ?? b.assigned_window_end ?? '';
-                        const hasAllotted = Boolean(b.assigned_window_start && b.assigned_window_end);
+                  );
+                })}
+              </div>
+
+              {scheduleBookings.some((b) => !b.assigned_window_start || !b.assigned_window_end) && (
+                <div>
+                  <div className="mb-2 text-[0.72rem] font-semibold uppercase tracking-[0.12em] text-[#7A7164]">
+                    Pending Time Slot Assignment ({scheduleBookings.filter((b) => !b.assigned_window_start || !b.assigned_window_end).length})
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {scheduleBookings
+                      .filter((b) => !b.assigned_window_start || !b.assigned_window_end)
+                      .map((b) => (
+                        <button
+                          key={b.id}
+                          type="button"
+                          onClick={() => openBookingModal(b, true)}
+                          className="rounded-lg border border-[#E5D2B5] bg-[#FCF7EE] px-3 py-1.5 text-[0.78rem] font-medium text-[#6B4E23] hover:border-[#B59150]"
+                        >
+                          {b.token_code} · {b.client_name} — Assign Slot
+                        </button>
+                      ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {tab === 'queue' && (
+            <div className="space-y-4">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+                <div>
+                  <h2 className="font-serif text-[1.55rem] text-[#18120C]">Live Queue</h2>
+                  <p className="text-[0.8rem] text-[#6B6356]">
+                    Showing <strong>{filteredQueueBookings.length}</strong> booking{filteredQueueBookings.length === 1 ? '' : 's'} — click <strong>View Details</strong> to inspect, edit, or allot a slot.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-col gap-3 rounded-xl border border-[#E5E1D8] bg-[#FAF9F6] p-3 lg:flex-row lg:items-center lg:justify-between">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {([
+                    ['today', 'Today'],
+                    ['upcoming', 'Upcoming'],
+                    ['past', 'Past'],
+                    ['all', 'All Dates'],
+                  ] as ['today' | 'upcoming' | 'past' | 'all', string][]).map(([mode, label]) => (
+                    <button
+                      key={mode}
+                      type="button"
+                      onClick={() => setQueueDateMode(mode)}
+                      className={`rounded-lg px-3 py-1.5 text-[0.76rem] font-medium transition ${
+                        queueDateMode === mode
+                          ? 'bg-[#18120C] text-[#F1DDB0]'
+                          : 'border border-[#DDD8CE] bg-white text-[#4A443B] hover:bg-[#F1EFEA]'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                  <input
+                    type="date"
+                    value={queueCustomDate}
+                    onChange={(e) => {
+                      setQueueCustomDate(e.target.value);
+                      setQueueDateMode('custom');
+                    }}
+                    className={`rounded-lg border px-2.5 py-1 text-[0.78rem] ${
+                      queueDateMode === 'custom'
+                        ? 'border-[#18120C] bg-white font-semibold text-[#18120C]'
+                        : 'border-[#DDD8CE] bg-white text-[#5A5348]'
+                    }`}
+                  />
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <span className="text-[0.72rem] font-semibold uppercase tracking-[0.08em] text-[#7A7164]">Status</span>
+                  <select
+                    value={queueStatusFilter}
+                    onChange={(e) => setQueueStatusFilter(e.target.value)}
+                    className="rounded-lg border border-[#DDD8CE] bg-white px-3 py-1.5 text-[0.8rem] font-medium text-[#1C1915]"
+                  >
+                    <option value="all">All Statuses</option>
+                    {['pending', 'confirmed', 'waiting', 'in_chair', 'completed', 'late', 'no_show', 'cancelled'].map((st) => (
+                      <option key={st} value={st}>{st.replace('_', ' ')}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              {filteredQueueBookings.length ? (
+                <div className="overflow-x-auto rounded-xl border border-[#E5E1D8] bg-white">
+                  <table className="w-full min-w-[680px] border-collapse text-left text-[0.82rem]">
+                    <thead className="border-b border-[#E5E1D8] bg-[#FAF9F6] text-[0.68rem] uppercase tracking-[0.1em] text-[#7A7164]">
+                      <tr>
+                        <th className="px-4 py-2.5 font-semibold">Token</th>
+                        <th className="px-4 py-2.5 font-semibold">Client</th>
+                        <th className="px-4 py-2.5 font-semibold">Date &amp; Slot</th>
+                        <th className="px-4 py-2.5 font-semibold">Total</th>
+                        <th className="px-4 py-2.5 font-semibold">Status</th>
+                        <th className="px-4 py-2.5 text-right font-semibold">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#EDE9E1]">
+                      {filteredQueueBookings.map((b) => {
                         const n = b.notes || '';
-                        const m = n.match(/^PACKAGES \((\d+)\):/);
-                        const hasPkg = Boolean(b.package_id || m || n.startsWith('PACKAGE:'));
-                        const hasSvc = n.includes('| SERVICES:');
+                        const hasPkg = Boolean(b.package_id || n.startsWith('PACKAGE'));
+                        const hasAllotted = Boolean(b.assigned_window_start && b.assigned_window_end);
                         return (
-                          <div key={b.id} className="rounded-xl border border-[#e5dccb] bg-[#FFFDF9] p-3.5 shadow-sm">
-                            <div className="flex flex-wrap items-start justify-between gap-3">
-                              <div className="min-w-[220px] flex-1">
-                                <div className="flex flex-wrap items-center gap-2">
-                                  <span className="rounded-md bg-[#18120C] px-2 py-0.5 font-mono text-[0.78rem] font-semibold text-[#EBD39A]">
-                                    {b.token_code}
+                          <tr key={b.id} className="transition hover:bg-[#FAF9F6]/70">
+                            <td className="px-4 py-3 font-mono text-[0.78rem] font-semibold text-[#18120C]">
+                              {b.token_code}
+                            </td>
+                            <td className="px-4 py-3">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="font-medium text-[#1C1915]">{b.client_name}</span>
+                                {hasPkg && (
+                                  <span className="rounded border border-[#D5C39F] bg-[#FAF4E8] px-1.5 py-0.5 text-[0.6rem] font-semibold uppercase tracking-[0.08em] text-[#6E5220]">
+                                    Package
                                   </span>
-                                  <span className="font-semibold text-[#1c1610]">{b.client_name}</span>
-                                  {hasPkg && (
-                                    <span className="rounded-full bg-[#18120C] px-2 py-0.5 text-[0.62rem] font-semibold uppercase tracking-[0.12em] text-[#EBD39A]">
-                                      {m ? `${m[1]} Packages` : 'Package'}
-                                    </span>
-                                  )}
-                                  {hasSvc && (
-                                    <span className="rounded-full bg-[#F5E8CE] px-2 py-0.5 text-[0.62rem] font-semibold uppercase tracking-[0.1em] text-[#7D5B2B]">
-                                      + Services
-                                    </span>
-                                  )}
-                                  {hasAllotted ? (
-                                    <span className="rounded-full border border-[#a9d0ad] bg-[#eef7ef] px-2.5 py-0.5 text-[0.68rem] font-semibold text-[#245931]">
-                                      Slot: {fmtHHMM12(b.assigned_window_start)} – {fmtHHMM12(b.assigned_window_end)}
-                                    </span>
-                                  ) : (
-                                    <span className="rounded-full border border-[#e3c29d] bg-[#fdf4e8] px-2.5 py-0.5 text-[0.68rem] font-semibold text-[#8a5520]">
-                                      No Slot Allotted
-                                    </span>
-                                  )}
-                                </div>
-                                <div className="mt-1 flex flex-wrap items-center gap-3 text-xs text-slate-600">
-                                  <span className="font-medium text-[#7D5B2B]">{b.client_phone}</span>
-                                  <span className="font-semibold text-[#1c1610]">{formatPKR(b.total_pkr)}</span>
-                                  <span>Artist: {b.preferred_artist || 'Any Senior Artist'}</span>
-                                  {b.total_duration_min ? <span>Est. {b.total_duration_min} min</span> : null}
-                                </div>
-                                {b.notes && (
-                                  <div className="mt-1.5 text-[0.76rem] leading-snug text-slate-600">
-                                    {b.notes}
-                                  </div>
                                 )}
                               </div>
-
-                              <div className="flex flex-wrap items-center gap-2">
-                                <select
-                                  value={b.status}
-                                  onChange={(e) => updateBookingStatus(b.id, e.target.value as BookingStatus)}
-                                  className="rounded-lg border border-[#C7A15E]/50 bg-[#FFFBF4] px-2.5 py-1.5 text-[0.8rem] font-medium"
+                            </td>
+                            <td className="px-4 py-3">
+                              <div className="text-[0.78rem] font-medium text-[#3F3629]">{b.booking_date}</div>
+                              <div className={`text-[0.72rem] ${hasAllotted ? 'text-[#2F5E39]' : 'text-[#8A6D43]'}`}>
+                                {hasAllotted
+                                  ? `${fmtHHMM12(b.assigned_window_start)} – ${fmtHHMM12(b.assigned_window_end)}`
+                                  : 'Slot pending'}
+                              </div>
+                            </td>
+                            <td className="px-4 py-3 font-semibold text-[#18120C]">
+                              {formatPKR(b.total_pkr)}
+                            </td>
+                            <td className="px-4 py-3">
+                              <span className={`inline-block rounded-full border px-2.5 py-0.5 text-[0.7rem] font-medium capitalize ${statusBadgeClass(b.status)}`}>
+                                {b.status.replace('_', ' ')}
+                              </span>
+                            </td>
+                            <td className="px-4 py-3 text-right">
+                              <div className="inline-flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => openBookingModal(b, false)}
+                                  className="rounded-lg border border-[#DDD8CE] bg-white px-2.5 py-1 text-[0.74rem] font-medium text-[#18120C] transition hover:border-[#B59150] hover:bg-[#FAF6ED]"
                                 >
-                                  {['pending', 'confirmed', 'waiting', 'in_chair', 'completed', 'late', 'no_show', 'cancelled'].map((st) => (
-                                    <option key={st} value={st}>{st}</option>
-                                  ))}
-                                </select>
+                                  View Details
+                                </button>
                                 <a
                                   href={buildReceptionistWaUrl(b)}
                                   target="_blank"
                                   rel="noreferrer"
-                                  className="inline-flex items-center rounded-lg bg-[#1E7E43] px-3 py-1.5 text-[0.76rem] font-semibold text-white transition hover:bg-[#176435]"
+                                  className="rounded-lg border border-[#C7D9CA] bg-[#F2F7F3] px-2.5 py-1 text-[0.74rem] font-medium text-[#2F5E39] transition hover:bg-[#E5F0E7]"
                                 >
                                   WhatsApp
                                 </a>
                               </div>
-                            </div>
-
-                            <div className="mt-3 flex flex-wrap items-end gap-2 border-t border-[#efe7d8] pt-2.5">
-                              <label className="flex flex-col text-[0.68rem] font-semibold uppercase tracking-[0.08em] text-slate-500">
-                                Slot Start
-                                <input
-                                  type="time"
-                                  value={draftStart}
-                                  onChange={(e) => setSlotDrafts((prev) => ({ ...prev, [b.id]: { start: e.target.value, end: draftEnd } }))}
-                                  className="mt-0.5 rounded-lg border border-[#C7A15E]/50 bg-white px-2.5 py-1 text-[0.82rem] text-[#1c1610]"
-                                />
-                              </label>
-                              <label className="flex flex-col text-[0.68rem] font-semibold uppercase tracking-[0.08em] text-slate-500">
-                                Slot End
-                                <input
-                                  type="time"
-                                  value={draftEnd}
-                                  onChange={(e) => setSlotDrafts((prev) => ({ ...prev, [b.id]: { start: draftStart, end: e.target.value } }))}
-                                  className="mt-0.5 rounded-lg border border-[#C7A15E]/50 bg-white px-2.5 py-1 text-[0.82rem] text-[#1c1610]"
-                                />
-                              </label>
-                              <button
-                                type="button"
-                                onClick={() => allotBookingSlot(b, draftStart, draftEnd)}
-                                className="rounded-lg bg-[#18120C] px-3.5 py-1.5 text-[0.76rem] font-semibold text-[#EBD39A] transition hover:bg-[#2c2116]"
-                              >
-                                Allot &amp; Confirm
-                              </button>
-                              {free.length > 0 && (
-                                <div className="flex flex-wrap items-center gap-1.5 pl-1">
-                                  <span className="text-[0.68rem] uppercase tracking-[0.08em] text-slate-500">Quick Pick:</span>
-                                  {free.slice(0, 3).map((fw) => (
-                                    <button
-                                      key={fw.label}
-                                      type="button"
-                                      onClick={() => setSlotDrafts((prev) => ({ ...prev, [b.id]: { start: fw.start, end: fw.end } }))}
-                                      className="rounded-full border border-[#a9d0ad] bg-[#eef7ef] px-2.5 py-0.5 text-[0.7rem] font-medium text-[#245931] hover:bg-[#dff0e1]"
-                                    >
-                                      {fw.label}
-                                    </button>
-                                  ))}
-                                </div>
-                              )}
-                            </div>
-                          </div>
+                            </td>
+                          </tr>
                         );
                       })}
-                    </div>
-                  </div>
-                );
-              }) : (
-                <p className="py-8 text-center text-sm text-slate-500">No bookings yet.</p>
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <div className="rounded-xl border border-dashed border-[#DDD8CE] bg-[#FAF9F6] px-4 py-10 text-center">
+                  <p className="text-[0.86rem] text-[#6B6356]">
+                    No bookings match this filter{queueDateMode === 'today' ? ` for today (${todayPKT})` : ''}.
+                  </p>
+                  {queueDateMode === 'today' && bookings.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setQueueDateMode('all')}
+                      className="mt-2.5 rounded-lg border border-[#DDD8CE] bg-white px-3 py-1.5 text-[0.76rem] font-medium text-[#18120C] hover:bg-[#F1EFEA]"
+                    >
+                      Show All Dates ({bookings.length})
+                    </button>
+                  )}
+                </div>
               )}
             </div>
           )}
+
+          {activeBooking && (() => {
+            const b = activeBooking;
+            const dayAll = bookings.filter((x) => x.booking_date === b.booking_date && x.id !== b.id);
+            const { free } = computeDayWindows(dayAll, '11:00', '19:30');
+            const draftStart = slotDrafts[b.id]?.start ?? b.assigned_window_start ?? '';
+            const draftEnd = slotDrafts[b.id]?.end ?? b.assigned_window_end ?? '';
+            return (
+              <div
+                className="fixed inset-0 z-50 flex items-end justify-center bg-black/55 p-0 backdrop-blur-[2px] sm:items-center sm:p-4"
+                onClick={() => setActiveBookingId(null)}
+              >
+                <div
+                  className="max-h-[90vh] w-full max-w-[540px] overflow-y-auto rounded-t-2xl border border-[#E5E1D8] bg-white p-5 shadow-2xl sm:rounded-2xl sm:p-6"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <div className="flex items-start justify-between gap-3 border-b border-[#EDE9E1] pb-3.5">
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="rounded bg-[#18120C] px-2 py-0.5 font-mono text-[0.76rem] font-semibold text-[#F1DDB0]">
+                          {b.token_code}
+                        </span>
+                        <span className={`rounded-full border px-2.5 py-0.5 text-[0.68rem] font-medium capitalize ${statusBadgeClass(b.status)}`}>
+                          {b.status.replace('_', ' ')}
+                        </span>
+                      </div>
+                      <h3 className="mt-1.5 font-serif text-[1.45rem] text-[#18120C]">{b.client_name}</h3>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setActiveBookingId(null)}
+                      className="rounded-lg border border-[#E5E1D8] px-2.5 py-1 text-sm text-[#6B6356] hover:bg-[#F5F4F0]"
+                    >
+                      ×
+                    </button>
+                  </div>
+
+                  {!editingDetails ? (
+                    <div className="mt-4 space-y-3 text-[0.84rem]">
+                      <div className="grid grid-cols-2 gap-3 rounded-xl border border-[#EDE9E1] bg-[#FAF9F6] p-3.5">
+                        <div>
+                          <div className="text-[0.64rem] font-semibold uppercase tracking-[0.1em] text-[#7A7164]">Phone</div>
+                          <div className="mt-0.5 font-medium text-[#1C1915]">{b.client_phone}</div>
+                        </div>
+                        <div>
+                          <div className="text-[0.64rem] font-semibold uppercase tracking-[0.1em] text-[#7A7164]">Date</div>
+                          <div className="mt-0.5 font-medium text-[#1C1915]">{b.booking_date}</div>
+                        </div>
+                        <div>
+                          <div className="text-[0.64rem] font-semibold uppercase tracking-[0.1em] text-[#7A7164]">Assigned Slot</div>
+                          <div className="mt-0.5 font-medium text-[#2F5E39]">
+                            {b.assigned_window_start && b.assigned_window_end
+                              ? `${fmtHHMM12(b.assigned_window_start)} – ${fmtHHMM12(b.assigned_window_end)}`
+                              : 'Not allotted yet'}
+                          </div>
+                        </div>
+                        <div>
+                          <div className="text-[0.64rem] font-semibold uppercase tracking-[0.1em] text-[#7A7164]">Total</div>
+                          <div className="mt-0.5 font-semibold text-[#18120C]">{formatPKR(b.total_pkr)}</div>
+                        </div>
+                        <div>
+                          <div className="text-[0.64rem] font-semibold uppercase tracking-[0.1em] text-[#7A7164]">Artist</div>
+                          <div className="mt-0.5 text-[#3F3629]">{b.preferred_artist || 'Any Senior Artist'}</div>
+                        </div>
+                        <div>
+                          <div className="text-[0.64rem] font-semibold uppercase tracking-[0.1em] text-[#7A7164]">Est. Duration</div>
+                          <div className="mt-0.5 text-[#3F3629]">{b.total_duration_min || 60} min</div>
+                        </div>
+                      </div>
+
+                      {b.notes && (
+                        <div className="rounded-xl border border-[#EDE9E1] bg-white p-3.5">
+                          <div className="text-[0.64rem] font-semibold uppercase tracking-[0.1em] text-[#7A7164]">Booking Breakdown</div>
+                          <p className="mt-1 leading-relaxed text-[#3F3629]">{b.notes}</p>
+                        </div>
+                      )}
+
+                      <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[#EDE9E1] pt-3.5">
+                        <a
+                          href={buildReceptionistWaUrl(b)}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="rounded-lg border border-[#C7D9CA] bg-[#F2F7F3] px-4 py-2 text-[0.78rem] font-semibold text-[#2F5E39] hover:bg-[#E5F0E7]"
+                        >
+                          Send WhatsApp
+                        </a>
+                        <button
+                          type="button"
+                          onClick={() => setEditingDetails(true)}
+                          className="rounded-lg bg-[#18120C] px-4 py-2 text-[0.78rem] font-semibold text-[#F1DDB0] hover:bg-[#2c2116]"
+                        >
+                          Edit / Allot Slot
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="mt-4 space-y-3.5 text-[0.82rem]">
+                      <div>
+                        <label className="mb-1 block text-[0.68rem] font-semibold uppercase tracking-[0.08em] text-[#7A7164]">
+                          Booking Status
+                        </label>
+                        <select
+                          value={editStatusDraft}
+                          onChange={(e) => setEditStatusDraft(e.target.value as BookingStatus)}
+                          className="w-full rounded-lg border border-[#DDD8CE] bg-white px-3 py-2 text-[0.84rem]"
+                        >
+                          {['pending', 'confirmed', 'waiting', 'in_chair', 'completed', 'late', 'no_show', 'cancelled'].map((st) => (
+                            <option key={st} value={st}>{st.replace('_', ' ')}</option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-3">
+                        <label className="flex flex-col text-[0.68rem] font-semibold uppercase tracking-[0.08em] text-[#7A7164]">
+                          Slot Start
+                          <input
+                            type="time"
+                            value={draftStart}
+                            onChange={(e) => setSlotDrafts((prev) => ({ ...prev, [b.id]: { start: e.target.value, end: draftEnd } }))}
+                            className="mt-1 rounded-lg border border-[#DDD8CE] bg-white px-3 py-2 text-[0.86rem] text-[#1C1915]"
+                          />
+                        </label>
+                        <label className="flex flex-col text-[0.68rem] font-semibold uppercase tracking-[0.08em] text-[#7A7164]">
+                          Slot End
+                          <input
+                            type="time"
+                            value={draftEnd}
+                            onChange={(e) => setSlotDrafts((prev) => ({ ...prev, [b.id]: { start: draftStart, end: e.target.value } }))}
+                            className="mt-1 rounded-lg border border-[#DDD8CE] bg-white px-3 py-2 text-[0.86rem] text-[#1C1915]"
+                          />
+                        </label>
+                      </div>
+
+                      {free.length > 0 && (
+                        <div>
+                          <div className="mb-1.5 text-[0.68rem] font-semibold uppercase tracking-[0.08em] text-[#7A7164]">
+                            Free Windows on {b.booking_date}
+                          </div>
+                          <div className="flex flex-wrap gap-1.5">
+                            {free.map((fw) => (
+                              <button
+                                key={fw.label}
+                                type="button"
+                                onClick={() => setSlotDrafts((prev) => ({ ...prev, [b.id]: { start: fw.start, end: fw.end } }))}
+                                className="rounded-full border border-[#C7D9CA] bg-[#F2F7F3] px-2.5 py-1 text-[0.72rem] font-medium text-[#2F5E39] hover:bg-[#E5F0E7]"
+                              >
+                                {fw.label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[#EDE9E1] pt-3.5">
+                        <button
+                          type="button"
+                          onClick={() => setEditingDetails(false)}
+                          className="rounded-lg border border-[#DDD8CE] px-3.5 py-2 text-[0.78rem] font-medium text-[#5A5348] hover:bg-[#F5F4F0]"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => saveBookingDetails(b)}
+                          className="rounded-lg bg-[#18120C] px-4 py-2 text-[0.78rem] font-semibold text-[#F1DDB0] hover:bg-[#2c2116]"
+                        >
+                          Save &amp; Confirm
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            );
+          })()}
 
           {tab === 'orders' && (
             <div>
