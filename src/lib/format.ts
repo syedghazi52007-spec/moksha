@@ -24,6 +24,6 @@ export function normalizePKPhone(phone: string): string {
   return digits;
 }
 
-export function waLink(message: string): string {
-  return `https://wa.me/${SALON_WHATSAPP}?text=${encodeURIComponent(message)}`;
+export function waLink(message: string, phone: string = SALON_WHATSAPP): string {
+  return `https://wa.me/${normalizePKPhone(phone) || SALON_WHATSAPP}?text=${encodeURIComponent(message)}`;
 }

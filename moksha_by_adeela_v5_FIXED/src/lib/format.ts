@@ -1,0 +1,29 @@
+export const SALON_WHATSAPP = process.env.NEXT_PUBLIC_WHATSAPP_NUMBER || '923046996103';
+export const SALON_NAME = 'Moksha by Adeela';
+export const SALON_ADDRESS = 'Main Boulevard, A Block, River Garden, Gujrat';
+export const SALON_INSTAGRAM = '@mokshabyadeela';
+export const SALON_HOURS = 'Wed – Mon: 11:00 AM – 7:30 PM (Tuesday Closed)';
+
+export function formatPKR(amount: number): string {
+  return 'PKR ' + Math.round(amount).toLocaleString('en-PK');
+}
+
+export function getTodayPKT(): string {
+  return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Karachi' });
+}
+
+export function isTuesdayPKT(dateStr: string): boolean {
+  const d = new Date(`${dateStr}T12:00:00+05:00`);
+  return d.getDay() === 2;
+}
+
+export function normalizePKPhone(phone: string): string {
+  const digits = phone.replace(/\D/g, '');
+  if (digits.startsWith('92')) return digits;
+  if (digits.startsWith('0')) return '92' + digits.slice(1);
+  return digits;
+}
+
+export function waLink(message: string, phone: string = SALON_WHATSAPP): string {
+  return `https://wa.me/${normalizePKPhone(phone) || SALON_WHATSAPP}?text=${encodeURIComponent(message)}`;
+}

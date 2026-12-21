@@ -1,0 +1,124 @@
+'use client';
+
+import { useCallback, useEffect, useState } from 'react';
+import type { TrackResponse } from '@/lib/types';
+
+interface TokenTrackerSectionProps {
+  externalToken?: string;
+}
+
+export default function TokenTrackerSection({ externalToken }: TokenTrackerSectionProps) {
+  const [input, setInput] = useState(externalToken || '');
+  const [data, setData] = useState<TrackResponse | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [searched, setSearched] = useState(false);
+
+  const check = useCallback(async (code: string) => {
+    const clean = code.trim().toUpperCase();
+    if (!clean) return;
+    setSearched(true);
+    setLoading(true);
+    try {
+      const res = await fetch(`/api/bookings/track?token=${encodeURIComponent(clean)}`);
+      const json: TrackResponse = await res.json();
+      setData(json);
+    } catch {
+      setData({ found: false });
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (externalToken) {
+      setInput(externalToken);
+      check(externalToken);
+    }
+  }, [externalToken, check]);
+
+  // 10s live polling only when a valid token is actively being tracked
+  useEffect(() => {
+    if (!searched || !input.trim()) return;
+    const id = setInterval(() => check(input), 10000);
+    return () => clearInterval(id);
+  }, [searched, input, check]);
+
+  return (
+    <section
+      id="tracker"
+      className="relative z-[5] -mt-7 rounded-t-[36px] px-5 py-20 text-[#F6EFE2] shadow-[0_-22px_54px_rgba(10,8,6,0.35)] md:px-14 md:py-24"
+      style={{ background: 'linear-gradient(155deg, #1B140E 0%, #0D0906 100%)' }}
+    >
+      <div className="mx-auto max-w-[1260px]">
+        <div className="grid grid-cols-1 items-center gap-7 rounded-[24px] border border-[#CFA660]/30 bg-[#15100B] p-6 shadow-[0_24px_56px_rgba(0,0,0,0.4)] md:grid-cols-2 md:p-10">
+          <div>
+            <div className="text-[0.7rem] font-semibold uppercase tracking-[0.24em] text-[#EBD39A]">
+              Live Queue
+            </div>
+            <h2 className="mt-1 font-serif text-[clamp(2.1rem,3.8vw,3.15rem)] font-normal text-[#FFF7E8]">
+              Track Your Token
+            </h2>
+            <p className="mb-5 mt-2 text-[0.88rem] leading-relaxed text-[#E3D3BA]/75">
+              Enter your booking code to view live queue position, guests ahead, and estimated wait time. Auto-refreshes every 10 seconds.
+            </p>
+            <div className="flex flex-wrap gap-2.5">
+              <input
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && check(input)}
+                placeholder="e.g. MK-20261221-001"
+                className="min-w-[190px] flex-1 rounded-full border border-[#CFA660]/35 bg-[#0C0906] px-4 py-3 text-[0.9rem] text-white outline-none focus:border-[#EBD39A]"
+              />
+              <button type="button" onClick={() => check(input)} className="btn-gold">
+                {loading ? 'Checking…' : 'Check Status'}
+              </button>
+            </div>
+          </div>
+
+          <div className="rounded-[18px] border border-[#CFA660]/25 bg-[#0E0A07] p-6">
+            {data?.found && data.booking ? (
+              <>
+                <div className="text-[0.68rem] uppercase tracking-[0.2em] text-[#EBD39A]">
+                  {data.booking.status.replace('_', ' ')}
+                </div>
+                <div className="mt-1 font-serif text-[2.1rem] tracking-[0.06em] text-[#F1DDB0]">
+                  {data.booking.token_code}
+                </div>
+                <div className="mt-1 text-[0.84rem] text-[#F4E9D6]/80">
+                  {data.booking.client_name} · Window: {data.window_label}
+                </div>
+                <div className="mt-4 grid grid-cols-3 gap-2.5">
+                  <div className="rounded-xl bg-[#1D1610] p-2.5 text-center">
+                    <b className="block text-[1rem] text-white">#{data.position}</b>
+                    <small className="text-[0.64rem] uppercase tracking-[0.12em] text-[#EBD39A]">Number</small>
+                  </div>
+                  <div className="rounded-xl bg-[#1D1610] p-2.5 text-center">
+                    <b className="block text-[1rem] text-white">{data.ahead}</b>
+                    <small className="text-[0.64rem] uppercase tracking-[0.12em] text-[#EBD39A]">Ahead</small>
+                  </div>
+                  <div className="rounded-xl bg-[#1D1610] p-2.5 text-center">
+                    <b className="block text-[1rem] text-white">{data.est_wait}</b>
+                    <small className="text-[0.64rem] uppercase tracking-[0.12em] text-[#EBD39A]">Est. Wait</small>
+                  </div>
+                </div>
+              </>
+            ) : searched ? (
+              <p className="text-[0.9rem] text-[#E4D4BA]/80">
+                Token not found. Double-check your code or message us on WhatsApp.
+              </p>
+            ) : (
+              <div>
+                <div className="text-[0.68rem] uppercase tracking-[0.2em] text-[#EBD39A]">
+                  Ready to Track
+                </div>
+                <p className="mt-2 text-[0.9rem] leading-relaxed text-[#E4D4BA]/80">
+                  Enter the token code sent to you after booking (for example, <span className="text-[#F1DDB0]">MK-20261221-001</span>) to see live status.
+                </p>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}

@@ -1,0 +1,13 @@
+{
+  "name": "Moksha by Adeela",
+  "short_name": "Moksha",
+  "description": "Luxury bridal makeup, hair artistry, skin aesthetics, nails, and organic mehendi in River Garden, Gujrat.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#120D09",
+  "theme_color": "#120D09",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

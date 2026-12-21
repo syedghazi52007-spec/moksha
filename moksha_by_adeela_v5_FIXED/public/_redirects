@@ -1,0 +1,7 @@
+/admin /404.html 404
+/admin/* /404.html 404
+/wp-admin /404.html 404
+/wp-admin/* /404.html 404
+/wp-login.php /404.html 404
+/login /404.html 404
+/dashboard /404.html 404
