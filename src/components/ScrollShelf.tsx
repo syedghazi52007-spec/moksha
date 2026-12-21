@@ -11,16 +11,13 @@ interface ScrollShelfProps {
   note: string;
   hint: string;
   bgClass: string;
-  direction?: 'left' | 'right';
+  variant?: 'dark' | 'warm';
   services?: ServiceItem[];
   products?: ProductItem[];
   selectedServiceIds?: number[];
   onToggleService?: (id: number) => void;
   onAddProduct?: (product: ProductItem) => void;
 }
-
-const clamp = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v));
-const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
 export default function ScrollShelf({
   id,
@@ -29,135 +26,252 @@ export default function ScrollShelf({
   note,
   hint,
   bgClass,
-  direction = 'left',
+  variant = 'dark',
   services,
   products,
   selectedServiceIds = [],
   onToggleService,
   onAddProduct,
 }: ScrollShelfProps) {
-  const sectionRef = useRef<HTMLElement>(null);
-  const trackRef = useRef<HTMLDivElement>(null);
+  const scrollerRef = useRef<HTMLDivElement>(null);
   const barRef = useRef<HTMLDivElement>(null);
   const pctRef = useRef<HTMLSpanElement>(null);
 
+  const isDark = variant === 'dark';
+
   useEffect(() => {
-    let raf = 0;
-    let cur = 0;
+    const el = scrollerRef.current;
+    if (!el) return;
 
-    const tick = () => {
-      if (window.innerWidth > 768 && sectionRef.current && trackRef.current) {
-        const r = sectionRef.current.getBoundingClientRect();
-        const total = Math.max(1, sectionRef.current.offsetHeight - window.innerHeight);
-        const tgt = clamp(-r.top / total, 0, 1);
-        cur = lerp(cur, tgt, 0.12);
-
-        const maxShift = Math.max(0, trackRef.current.scrollWidth - window.innerWidth + 110);
-        const x = direction === 'left' ? -cur * maxShift : -maxShift + cur * maxShift;
-        trackRef.current.style.transform = `translate3d(${x.toFixed(1)}px, 0, 0)`;
-
-        if (barRef.current) barRef.current.style.width = `${(cur * 100).toFixed(1)}%`;
-        if (pctRef.current) pctRef.current.textContent = `${Math.round(cur * 100)}%`;
-      } else if (trackRef.current) {
-        trackRef.current.style.transform = 'none';
-      }
-      raf = requestAnimationFrame(tick);
+    const updateBar = () => {
+      const max = Math.max(1, el.scrollWidth - el.clientWidth);
+      const pct = Math.max(0, Math.min(1, el.scrollLeft / max));
+      if (barRef.current) barRef.current.style.width = `${(pct * 100).toFixed(1)}%`;
+      if (pctRef.current) pctRef.current.textContent = `${Math.round(pct * 100)}%`;
     };
 
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [direction]);
+    updateBar();
+    el.addEventListener('scroll', updateBar, { passive: true });
+    window.addEventListener('resize', updateBar, { passive: true });
+    return () => {
+      el.removeEventListener('scroll', updateBar);
+      window.removeEventListener('resize', updateBar);
+    };
+  }, [services, products]);
+
+  const slide = (dir: -1 | 1) => {
+    const el = scrollerRef.current;
+    if (!el) return;
+    el.scrollBy({ left: dir * 340, behavior: 'smooth' });
+  };
 
   return (
-    <section
-      ref={sectionRef}
-      id={id}
-      className={`relative ${bgClass} h-auto md:h-[220vh]`}
-    >
-      <div className="relative flex h-auto flex-col justify-center overflow-hidden px-5 py-16 md:sticky md:top-0 md:h-screen md:px-14 md:py-0">
-        <div className="mx-auto mb-5 w-full max-w-[1260px]">
-          <div className="flex flex-wrap items-end justify-between gap-4">
-            <div>
-              <div className="text-[0.7rem] font-semibold uppercase tracking-[0.24em] text-gold-dark">
-                {kicker}
-              </div>
-              <h2 className="mt-1 font-serif text-[clamp(2.1rem,3.8vw,3.15rem)] font-normal leading-[1.06] text-ink">
-                {title}
-              </h2>
+    <section id={id} className={`relative overflow-hidden py-16 md:py-24 ${bgClass}`}>
+      <div className="mx-auto mb-7 max-w-[1260px] px-5 md:px-14">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <div
+              className={`text-[0.7rem] font-semibold uppercase tracking-[0.24em] ${
+                isDark ? 'text-[#EBD39A]' : 'text-[#8C6833]'
+              }`}
+            >
+              {kicker}
             </div>
-            <p className="max-w-[390px] text-[0.88rem] leading-relaxed text-muted">{note}</p>
+            <h2
+              className={`mt-1 font-serif text-[clamp(2.1rem,3.8vw,3.15rem)] font-normal leading-[1.06] ${
+                isDark ? 'text-[#FFF7E8]' : 'text-[#18120C]'
+              }`}
+            >
+              {title}
+            </h2>
+          </div>
+
+          <div className="flex items-center gap-4">
+            <p
+              className={`hidden max-w-[340px] text-[0.88rem] leading-relaxed md:block ${
+                isDark ? 'text-[#E2D3BC]/75' : 'text-[#5D4C3A]'
+              }`}
+            >
+              {note}
+            </p>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => slide(-1)}
+                aria-label="Scroll left"
+                className={`flex h-10 w-10 items-center justify-center rounded-full border text-lg transition ${
+                  isDark
+                    ? 'border-[#CFA660]/45 bg-[#1D1610] text-[#EBD39A] hover:border-[#F1DDB0] hover:bg-[#2C2117]'
+                    : 'border-[#A98443]/40 bg-[#FBF6EE] text-[#18120C] hover:bg-[#18120C] hover:text-[#F1DDB0]'
+                }`}
+              >
+                ‹
+              </button>
+              <button
+                type="button"
+                onClick={() => slide(1)}
+                aria-label="Scroll right"
+                className={`flex h-10 w-10 items-center justify-center rounded-full border text-lg transition ${
+                  isDark
+                    ? 'border-[#CFA660]/45 bg-[#1D1610] text-[#EBD39A] hover:border-[#F1DDB0] hover:bg-[#2C2117]'
+                    : 'border-[#A98443]/40 bg-[#FBF6EE] text-[#18120C] hover:bg-[#18120C] hover:text-[#F1DDB0]'
+                }`}
+              >
+                ›
+              </button>
+            </div>
           </div>
         </div>
+      </div>
 
-        <div className="w-full overflow-x-auto pb-5 pt-4 md:overflow-visible snap-x snap-mandatory">
-          <div ref={trackRef} className="spot-track flex w-max gap-6 will-change-transform">
-            {services?.map((s) => {
-              const active = selectedServiceIds.includes(s.id);
-              return (
-                <article key={s.id} className="spot-card snap-start">
-                  <div className="relative aspect-[4/3] overflow-hidden">
-                    <img src={s.image_url} alt={s.name} loading="lazy" className="h-full w-full object-cover" />
-                    <span className="absolute left-3 top-3 rounded-full bg-obsidian/70 px-3 py-1 text-[0.64rem] uppercase tracking-[0.14em] text-gold backdrop-blur-md">
-                      {s.category}
-                    </span>
-                  </div>
-                  <div className="flex flex-1 flex-col gap-1.5 p-4">
-                    <h3 className="font-serif text-[1.48rem] font-medium leading-tight text-ink">{s.name}</h3>
-                    <span className="text-[0.78rem] text-muted">{s.duration_min} min</span>
-                    <div className="mt-auto flex items-center justify-between border-t border-ink/10 pt-2.5">
-                      <strong className="text-[0.95rem] text-ink">{formatPKR(s.price_pkr)}</strong>
-                      <button
-                        onClick={() => onToggleService?.(s.id)}
-                        className={`rounded-full border px-3.5 py-1.5 text-[0.68rem] font-semibold uppercase tracking-[0.08em] transition ${
-                          active
-                            ? 'border-obsidian bg-obsidian text-gold'
-                            : 'border-ink/20 text-ink hover:border-obsidian hover:bg-obsidian hover:text-gold'
-                        }`}
-                      >
-                        {active ? 'Added' : '+ Add'}
-                      </button>
-                    </div>
-                  </div>
-                </article>
-              );
-            })}
-
-            {products?.map((p) => (
-              <article key={p.id} className="spot-card w-[285px] snap-start">
-                <div className="relative aspect-[4/3] overflow-hidden">
-                  <img src={p.image_url} alt={p.name} loading="lazy" className="h-full w-full object-cover" />
-                  <span className="absolute left-3 top-3 rounded-full bg-obsidian/70 px-3 py-1 text-[0.64rem] uppercase tracking-[0.14em] text-gold backdrop-blur-md">
-                    {p.category} · {p.size_label}
-                  </span>
+      {/* Natural, zero-lag horizontal shelf — swipe, drag, wheel, or use arrows */}
+      <div
+        ref={scrollerRef}
+        className="no-scrollbar mx-auto flex max-w-[1440px] gap-5 overflow-x-auto px-5 pb-6 pt-3 snap-x snap-mandatory md:px-14"
+      >
+        {services?.map((s) => {
+          const active = selectedServiceIds.includes(s.id);
+          return (
+            <article
+              key={s.id}
+              className={`spot-card snap-start ${isDark ? 'spot-card-dark' : 'spot-card-warm'}`}
+            >
+              <div className="relative aspect-[4/3] overflow-hidden bg-[#1D1610]">
+                <img
+                  src={s.image_url}
+                  alt={s.name}
+                  loading="lazy"
+                  decoding="async"
+                  className="h-full w-full object-cover transition-transform duration-300 hover:scale-105"
+                />
+                <span className="absolute left-3 top-3 rounded-full bg-[#110C08]/85 px-3 py-1 text-[0.64rem] font-semibold uppercase tracking-[0.14em] text-[#EBD39A]">
+                  {s.category}
+                </span>
+              </div>
+              <div className="flex flex-1 flex-col gap-1.5 p-4">
+                <h3
+                  className={`font-serif text-[1.45rem] font-medium leading-tight ${
+                    isDark ? 'text-[#FFF7E8]' : 'text-[#18120C]'
+                  }`}
+                >
+                  {s.name}
+                </h3>
+                <span
+                  className={`text-[0.78rem] ${isDark ? 'text-[#D8C6AB]/75' : 'text-[#665441]'}`}
+                >
+                  {s.duration_min} min
+                </span>
+                <div
+                  className={`mt-auto flex items-center justify-between border-t pt-3 ${
+                    isDark ? 'border-[#CFA660]/20' : 'border-[#18120C]/10'
+                  }`}
+                >
+                  <strong
+                    className={`text-[0.95rem] ${isDark ? 'text-[#EBD39A]' : 'text-[#18120C]'}`}
+                  >
+                    {formatPKR(s.price_pkr)}
+                  </strong>
+                  <button
+                    type="button"
+                    onClick={() => onToggleService?.(s.id)}
+                    className={`rounded-full border px-3.5 py-1.5 text-[0.68rem] font-semibold uppercase tracking-[0.08em] transition ${
+                      active
+                        ? 'border-[#EBD39A] bg-[#EBD39A] text-[#110D08]'
+                        : isDark
+                          ? 'border-[#CFA660]/45 text-[#F6EFE2] hover:border-[#EBD39A] hover:bg-[#EBD39A] hover:text-[#110D08]'
+                          : 'border-[#18120C]/25 text-[#18120C] hover:border-[#18120C] hover:bg-[#18120C] hover:text-[#EBD39A]'
+                    }`}
+                  >
+                    {active ? 'Added ✓' : '+ Add'}
+                  </button>
                 </div>
-                <div className="flex flex-1 flex-col gap-1.5 p-4">
-                  <h3 className="font-serif text-[1.45rem] font-medium leading-tight text-ink">{p.name}</h3>
-                  <div className="mt-auto flex items-center justify-between border-t border-ink/10 pt-2.5">
-                    <strong className="text-[0.95rem] text-ink">{formatPKR(p.price_pkr)}</strong>
-                    <button
-                      onClick={() => onAddProduct?.(p)}
-                      className="rounded-full border border-ink/20 px-3.5 py-1.5 text-[0.68rem] font-semibold uppercase tracking-[0.08em] text-ink transition hover:border-obsidian hover:bg-obsidian hover:text-gold"
-                    >
-                      + Cart
-                    </button>
-                  </div>
-                </div>
-              </article>
-            ))}
-          </div>
-        </div>
+              </div>
+            </article>
+          );
+        })}
 
-        <div className="mx-auto mt-3 hidden w-full max-w-[1260px] items-center gap-3.5 md:flex">
-          <span className="whitespace-nowrap text-[0.68rem] uppercase tracking-[0.16em] text-muted">
-            {hint}
-          </span>
-          <div className="h-[2px] flex-1 overflow-hidden rounded-full bg-ink/15">
-            <div ref={barRef} className="h-full w-0 bg-gradient-to-r from-gold-dark to-obsidian" />
-          </div>
-          <span ref={pctRef} className="text-[0.68rem] uppercase tracking-[0.16em] text-muted">
-            0%
-          </span>
+        {products?.map((p) => (
+          <article
+            key={p.id}
+            className={`spot-card snap-start ${isDark ? 'spot-card-dark' : 'spot-card-warm'}`}
+          >
+            <div className="relative aspect-[4/3] overflow-hidden bg-[#1D1610]">
+              <img
+                src={p.image_url}
+                alt={p.name}
+                loading="lazy"
+                decoding="async"
+                className="h-full w-full object-cover transition-transform duration-300 hover:scale-105"
+              />
+              <span className="absolute left-3 top-3 rounded-full bg-[#110C08]/85 px-3 py-1 text-[0.64rem] font-semibold uppercase tracking-[0.14em] text-[#EBD39A]">
+                {p.category} · {p.size_label}
+              </span>
+            </div>
+            <div className="flex flex-1 flex-col gap-1.5 p-4">
+              <h3
+                className={`font-serif text-[1.45rem] font-medium leading-tight ${
+                  isDark ? 'text-[#FFF7E8]' : 'text-[#18120C]'
+                }`}
+              >
+                {p.name}
+              </h3>
+              <div
+                className={`mt-auto flex items-center justify-between border-t pt-3 ${
+                  isDark ? 'border-[#CFA660]/20' : 'border-[#18120C]/10'
+                }`}
+              >
+                <strong
+                  className={`text-[0.95rem] ${isDark ? 'text-[#EBD39A]' : 'text-[#18120C]'}`}
+                >
+                  {formatPKR(p.price_pkr)}
+                </strong>
+                <button
+                  type="button"
+                  onClick={() => onAddProduct?.(p)}
+                  className={`rounded-full border px-3.5 py-1.5 text-[0.68rem] font-semibold uppercase tracking-[0.08em] transition ${
+                    isDark
+                      ? 'border-[#CFA660]/45 text-[#F6EFE2] hover:border-[#EBD39A] hover:bg-[#EBD39A] hover:text-[#110D08]'
+                      : 'border-[#18120C]/25 text-[#18120C] hover:border-[#18120C] hover:bg-[#18120C] hover:text-[#EBD39A]'
+                  }`}
+                >
+                  + Cart
+                </button>
+              </div>
+            </div>
+          </article>
+        ))}
+      </div>
+
+      <div className="mx-auto mt-2 flex max-w-[1260px] items-center gap-3.5 px-5 md:px-14">
+        <span
+          className={`whitespace-nowrap text-[0.68rem] uppercase tracking-[0.16em] ${
+            isDark ? 'text-[#D8C6AB]/70' : 'text-[#6A5743]'
+          }`}
+        >
+          {hint}
+        </span>
+        <div
+          className={`h-[2px] flex-1 overflow-hidden rounded-full ${
+            isDark ? 'bg-[#CFA660]/20' : 'bg-[#18120C]/15'
+          }`}
+        >
+          <div
+            ref={barRef}
+            className={`h-full w-0 transition-[width] duration-150 ${
+              isDark
+                ? 'bg-gradient-to-r from-[#CFA660] to-[#F1DDB0]'
+                : 'bg-gradient-to-r from-[#A98443] to-[#18120C]'
+            }`}
+          />
         </div>
+        <span
+          ref={pctRef}
+          className={`text-[0.68rem] uppercase tracking-[0.16em] ${
+            isDark ? 'text-[#EBD39A]' : 'text-[#6A5743]'
+          }`}
+        >
+          0%
+        </span>
       </div>
     </section>
   );

@@ -83,7 +83,7 @@ export default function MokshaHomeClient({
   const cartCount = cart.reduce((sum, i) => sum + i.qty, 0);
 
   return (
-    <main>
+    <main className="bg-[#0A0806]">
       <ScrollProgress />
       <Navbar
         cartCount={cartCount}
@@ -95,12 +95,12 @@ export default function MokshaHomeClient({
 
       <ScrollShelf
         id="services"
-        kicker="Menu"
+        kicker="Signature Menu"
         title="Signature Services"
-        note="Scroll down to glide forward through every service. Hover any card for sharp spotlight focus."
-        hint="Scroll to Glide"
-        bgClass="bg-ivory"
-        direction="left"
+        note="Swipe, scroll, or use arrows to browse every treatment at your own pace."
+        hint="Browse Services"
+        bgClass="bg-gradient-to-b from-[#17110C] via-[#120D09] to-[#0A0806]"
+        variant="dark"
         services={services}
         selectedServiceIds={selectedServiceIds}
         onToggleService={toggleService}
@@ -122,12 +122,12 @@ export default function MokshaHomeClient({
 
       <ScrollShelf
         id="products"
-        kicker="Retail"
+        kicker="Salon Retail"
         title="Beauty Products"
-        note="Scroll down to browse our salon shelf smoothly and add products directly to your bag."
-        hint="Scroll to Browse"
-        bgClass="bg-gradient-to-b from-[#EDE3D5] to-[#E0D2BE]"
-        direction="right"
+        note="Curated hair, skin, and nail essentials to keep your glow lasting longer."
+        hint="Browse Products"
+        bgClass="bg-gradient-to-b from-[#EFE4D3] to-[#DFCEB5]"
+        variant="warm"
         products={products}
         onAddProduct={handleAddProduct}
       />

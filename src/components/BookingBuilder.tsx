@@ -95,7 +95,7 @@ export default function BookingBuilder({
   }
 
   return (
-    <section id="builder" className="relative bg-white px-5 pb-28 pt-20 text-ink md:px-14 md:pb-36 md:pt-24">
+    <section id="builder" className="relative px-5 pb-28 pt-20 text-[#18120C] md:px-14 md:pb-36 md:pt-24" style={{ background: "linear-gradient(180deg, #F5EDE1 0%, #EFE3D1 100%)" }}>
       <div className="mx-auto max-w-[1260px]">
         <div className="mb-9 flex flex-wrap items-end justify-between gap-4">
           <div>
@@ -111,7 +111,7 @@ export default function BookingBuilder({
           </p>
         </div>
 
-        <div className="rounded-[24px] border border-ink/10 bg-[#FAF8F5] p-5 shadow-[0_16px_42px_rgba(28,24,20,0.05)] md:p-9">
+        <div className="rounded-[24px] border border-ink/10 bg-[#FFFBF4] p-5 shadow-[0_16px_42px_rgba(28,24,20,0.05)] md:p-9">
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}

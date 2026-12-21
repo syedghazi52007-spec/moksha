@@ -8,13 +8,14 @@ interface HeroPortalProps {
 }
 
 const clamp = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v));
-const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
 export default function HeroPortal({ onBookNow }: HeroPortalProps) {
   const stageRef = useRef<HTMLElement>(null);
   const videoWrapRef = useRef<HTMLDivElement>(null);
+  const dimRef = useRef<HTMLDivElement>(null);
   const embedRef = useRef<HTMLDivElement>(null);
-  const portalRef = useRef<HTMLDivElement>(null);
+  const leftDoorRef = useRef<HTMLDivElement>(null);
+  const rightDoorRef = useRef<HTMLDivElement>(null);
   const portalInnerRef = useRef<HTMLDivElement>(null);
   const edgeLeftRef = useRef<HTMLDivElement>(null);
   const edgeRightRef = useRef<HTMLDivElement>(null);
@@ -22,66 +23,100 @@ export default function HeroPortal({ onBookNow }: HeroPortalProps) {
   useEffect(() => {
     let raf = 0;
     let cur = 0;
+    let target = 0;
+
+    const updateTarget = () => {
+      const stage = stageRef.current;
+      if (!stage) return;
+      const r = stage.getBoundingClientRect();
+      const total = Math.max(1, stage.offsetHeight - window.innerHeight);
+      target = clamp(-r.top / total, 0, 1);
+    };
+
+    const apply = (p: number) => {
+      const textFade = 1 - clamp(p / 0.34);
+      if (embedRef.current) {
+        embedRef.current.style.opacity = textFade.toFixed(3);
+        embedRef.current.style.transform = `translate3d(0, ${(-p * 72).toFixed(1)}px, 0)`;
+      }
+
+      // GPU-only scale + scrim opacity (NO slow CSS filter on live video!)
+      if (videoWrapRef.current) {
+        videoWrapRef.current.style.transform = `scale(${(1 + p * 0.08).toFixed(3)})`;
+      }
+      if (dimRef.current) {
+        dimRef.current.style.opacity = (p * 0.58).toFixed(3);
+      }
+
+      // Smooth center bronze-espresso curtain reveal using translate3d (60fps GPU-composited)
+      const openP = clamp((p - 0.14) / 0.8);
+      const eased = openP * openP * (3 - 2 * openP);
+      const slidePct = (1 - eased) * 100;
+
+      if (leftDoorRef.current) {
+        leftDoorRef.current.style.transform = `translate3d(-${slidePct.toFixed(2)}%, 0, 0)`;
+      }
+      if (rightDoorRef.current) {
+        rightDoorRef.current.style.transform = `translate3d(${slidePct.toFixed(2)}%, 0, 0)`;
+      }
+
+      const innerP = clamp((openP - 0.25) / 0.6);
+      if (portalInnerRef.current) {
+        portalInnerRef.current.style.opacity = innerP.toFixed(3);
+        portalInnerRef.current.style.transform = `translate3d(0, ${((1 - innerP) * 28).toFixed(1)}px, 0)`;
+      }
+
+      const seamOpacity = openP > 0.02 && openP < 0.96 ? Math.sin(openP * Math.PI) * 0.9 : 0;
+      if (edgeLeftRef.current) {
+        edgeLeftRef.current.style.opacity = seamOpacity.toFixed(3);
+        edgeLeftRef.current.style.transform = `translate3d(${(-eased * 50).toFixed(2)}vw, 0, 0)`;
+      }
+      if (edgeRightRef.current) {
+        edgeRightRef.current.style.opacity = seamOpacity.toFixed(3);
+        edgeRightRef.current.style.transform = `translate3d(${(eased * 50).toFixed(2)}vw, 0, 0)`;
+      }
+    };
 
     const tick = () => {
-      const stage = stageRef.current;
-      if (stage) {
-        const r = stage.getBoundingClientRect();
-        const total = Math.max(1, stage.offsetHeight - window.innerHeight);
-        const tgt = clamp(-r.top / total, 0, 1);
-        cur = lerp(cur, tgt, 0.14);
-
-        const textFade = 1 - clamp(cur / 0.34);
-        if (embedRef.current) {
-          embedRef.current.style.opacity = textFade.toFixed(3);
-          embedRef.current.style.transform = `translateY(${(-cur * 90).toFixed(1)}px) scale(${(1 + cur * 0.06).toFixed(3)})`;
-        }
-        if (videoWrapRef.current) {
-          videoWrapRef.current.style.transform = `scale(${(1 + cur * 0.12).toFixed(3)})`;
-          videoWrapRef.current.style.filter = `brightness(${(1 - cur * 0.42).toFixed(3)})`;
-        }
-
-        const openP = clamp((cur - 0.12) / 0.84);
-        const eased = openP * openP * (3 - 2 * openP);
-        const insetX = (1 - eased) * 50;
-        const insetY = (1 - eased) * 10;
-        const rad = Math.round((1 - eased) * 120);
-
-        if (portalRef.current) {
-          portalRef.current.style.clipPath = `inset(${insetY.toFixed(2)}% ${insetX.toFixed(2)}% ${insetY.toFixed(2)}% ${insetX.toFixed(2)}% round ${rad}px)`;
-        }
-        const innerP = clamp((openP - 0.2) / 0.65);
-        if (portalInnerRef.current) {
-          portalInnerRef.current.style.opacity = innerP.toFixed(3);
-          portalInnerRef.current.style.transform = `scale(${lerp(0.84, 1, innerP).toFixed(3)})`;
-        }
-        const seamOpacity = openP > 0.02 && openP < 0.98 ? Math.sin(openP * Math.PI) * 0.95 : 0;
-        if (edgeLeftRef.current) {
-          edgeLeftRef.current.style.opacity = seamOpacity.toFixed(3);
-          edgeLeftRef.current.style.left = `${insetX.toFixed(2)}%`;
-        }
-        if (edgeRightRef.current) {
-          edgeRightRef.current.style.opacity = seamOpacity.toFixed(3);
-          edgeRightRef.current.style.right = `${insetX.toFixed(2)}%`;
-        }
+      cur += (target - cur) * 0.16;
+      if (Math.abs(target - cur) < 0.001) {
+        cur = target;
+        apply(cur);
+        raf = 0;
+        return;
       }
+      apply(cur);
       raf = requestAnimationFrame(tick);
     };
 
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
+    const onScroll = () => {
+      updateTarget();
+      if (!raf) raf = requestAnimationFrame(tick);
+    };
+
+    updateTarget();
+    cur = target;
+    apply(cur);
+
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onScroll);
+      if (raf) cancelAnimationFrame(raf);
+    };
   }, []);
 
   return (
-    <section ref={stageRef} id="top" className="relative h-[165vh] md:h-[195vh] bg-obsidian">
-      <div className="sticky top-0 h-screen w-full overflow-hidden bg-obsidian">
+    <section ref={stageRef} id="top" className="relative h-[145vh] md:h-[165vh] bg-[#0A0806]">
+      <div className="sticky top-0 h-screen w-full overflow-hidden bg-[#0A0806]">
         <div ref={videoWrapRef} className="absolute inset-0 z-[1] will-change-transform">
           <video
             autoPlay
             muted
             loop
             playsInline
-            preload="auto"
+            preload="metadata"
             poster="/assets/hero_poster.jpg"
             className="h-full w-full object-cover"
             style={{ objectPosition: 'center 22%' }}
@@ -90,26 +125,32 @@ export default function HeroPortal({ onBookNow }: HeroPortalProps) {
           </video>
         </div>
 
+        {/* GPU-composited dim scrim instead of video filter */}
         <div
-          className="pointer-events-none absolute inset-0 z-[2]"
+          ref={dimRef}
+          className="pointer-events-none absolute inset-0 z-[2] bg-[#090704] opacity-0 will-change-[opacity]"
+        />
+
+        <div
+          className="pointer-events-none absolute inset-0 z-[3]"
           style={{
             background:
-              'linear-gradient(to bottom, rgba(15,13,11,0.42) 0%, transparent 26%, transparent 56%, rgba(15,13,11,0.92) 96%, #0F0D0B 100%)',
+              'linear-gradient(to bottom, rgba(10,8,6,0.45) 0%, transparent 24%, transparent 56%, rgba(10,8,6,0.92) 96%, #0A0806 100%)',
           }}
         />
 
         <div
           ref={embedRef}
           className="absolute inset-0 z-[4] flex flex-col items-center justify-end px-5 pb-12 text-center md:pb-20 will-change-transform"
-          style={{ textShadow: '0 10px 34px rgba(0,0,0,0.72)' }}
+          style={{ textShadow: '0 8px 28px rgba(0,0,0,0.75)' }}
         >
-          <div className="mb-2.5 text-[0.72rem] uppercase tracking-[0.3em] text-gold">
+          <div className="mb-2.5 text-[0.72rem] uppercase tracking-[0.3em] text-[#EBD39A]">
             River Garden · Gujrat
           </div>
-          <h1 className="font-serif text-[clamp(2.9rem,6.4vw,5.4rem)] font-normal leading-[0.98] tracking-[0.05em] text-white">
+          <h1 className="font-serif text-[clamp(2.9rem,6.4vw,5.4rem)] font-normal leading-[0.98] tracking-[0.05em] text-[#FFF8EA]">
             Moksha by Adeela
           </h1>
-          <p className="mx-auto mb-6 mt-3 max-w-[500px] text-[clamp(0.92rem,1.3vw,1.06rem)] font-light text-white/85">
+          <p className="mx-auto mb-6 mt-3 max-w-[500px] text-[clamp(0.92rem,1.3vw,1.06rem)] font-light text-[#F4EAD5]/85">
             Where beauty meets elegance.
           </p>
           <div className="flex flex-wrap justify-center gap-3">
@@ -131,32 +172,46 @@ export default function HeroPortal({ onBookNow }: HeroPortalProps) {
               WhatsApp
             </a>
           </div>
-          <div className="mt-6 flex flex-col items-center gap-1.5 text-[0.64rem] uppercase tracking-[0.24em] text-gold-bright/85">
-            <span>Scroll to Open</span>
-            <span className="h-7 w-px bg-gradient-to-b from-gold to-transparent animate-pulse" />
+          <div className="mt-6 flex flex-col items-center gap-1.5 text-[0.64rem] uppercase tracking-[0.24em] text-[#EBD39A]/85">
+            <span>Scroll to Explore</span>
+            <span className="h-7 w-px bg-gradient-to-b from-[#CFA660] to-transparent animate-pulse" />
           </div>
         </div>
 
-        {/* Center Silk Ivory Portal Split Reveal */}
+        {/* Matching Dark Espresso-Bronze Split Curtain (GPU translate3d, 60fps!) */}
         <div
-          ref={portalRef}
-          className="pointer-events-none absolute inset-0 z-[6] flex items-center justify-center px-6"
+          ref={leftDoorRef}
+          className="pointer-events-none absolute inset-y-0 left-0 z-[5] w-1/2 will-change-transform"
           style={{
-            background: 'radial-gradient(circle at 50% 35%, #FFFBF5 0%, #FAF6F0 55%, #EFE4D4 100%)',
-            clipPath: 'inset(10% 50% 10% 50% round 120px)',
+            background: 'linear-gradient(125deg, #0D0906 0%, #1E160E 65%, #2C2014 100%)',
+            transform: 'translate3d(-100%, 0, 0)',
           }}
+        />
+        <div
+          ref={rightDoorRef}
+          className="pointer-events-none absolute inset-y-0 right-0 z-[5] w-1/2 will-change-transform"
+          style={{
+            background: 'linear-gradient(235deg, #0D0906 0%, #1E160E 65%, #2C2014 100%)',
+            transform: 'translate3d(100%, 0, 0)',
+          }}
+        />
+
+        {/* Curtain Content — Warm Gold on Rich Espresso */}
+        <div
+          ref={portalInnerRef}
+          className="pointer-events-none absolute inset-0 z-[6] flex items-center justify-center px-6 opacity-0 will-change-transform"
         >
-          <div ref={portalInnerRef} className="max-w-[680px] text-center">
-            <div className="text-[0.7rem] font-semibold uppercase tracking-[0.24em] text-gold-dark">
+          <div className="max-w-[680px] text-center">
+            <div className="inline-block rounded-full border border-[#CFA660]/45 bg-[#2A1F14]/70 px-4 py-1 text-[0.68rem] font-semibold uppercase tracking-[0.26em] text-[#EBD39A]">
               Signature Menu
             </div>
-            <h2 className="mt-2 font-serif text-[clamp(2.4rem,5.2vw,4.4rem)] font-normal leading-[1.04] text-ink">
+            <h2 className="mt-4 font-serif text-[clamp(2.4rem,5.2vw,4.4rem)] font-normal leading-[1.04] text-[#FFF6E5]">
               Crafted Around
               <br />
-              Unhurried Luxury
+              <span className="text-[#EBD39A]">Unhurried Luxury</span>
             </h2>
-            <p className="mt-3.5 text-[0.96rem] leading-relaxed text-muted">
-              Keep scrolling to glide through our signature hair, bridal makeup, skin aesthetics, nails, and mehendi menu.
+            <p className="mx-auto mt-4 max-w-[490px] text-[0.96rem] leading-relaxed text-[#E7D8BF]/80">
+              Explore our signature hair, bridal makeup, skin aesthetics, nails, and organic mehendi menu.
             </p>
           </div>
         </div>
