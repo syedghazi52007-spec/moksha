@@ -18,7 +18,7 @@ function daysBetweenPKT(fromDate, toDate) {
 
 export async function onRequestPost({ request, env }) {
   try {
-    const ipLimited = await checkRateLimit(env, request, 'booking_ip', 6, 600);
+    const ipLimited = await checkRateLimit(env, request, 'booking_ip', 25, 600);
     if (ipLimited) return ipLimited;
 
     const body = await request.json();
@@ -28,7 +28,7 @@ export async function onRequestPost({ request, env }) {
     const idempotencyKey = sanitizeText(body.idempotency_key || '', 64);
     if (idempotencyKey) {
       const cached = await getIdempotentResult(env, idempotencyKey);
-      if (cached) return json(cached, 200);
+      if (cached) return json({ ...cached, duplicate_click: true }, 200);
     }
 
     const client_name = sanitizeText(body.client_name || '', 80);
@@ -53,9 +53,6 @@ export async function onRequestPost({ request, env }) {
     if (!client_name || client_phone.length < 10 || !isValidCalendarDate(booking_date)) {
       return json({ error: 'Name, valid WhatsApp phone, and valid date are required.' }, 400);
     }
-
-    const phoneLimited = await checkRateLimit(env, request, 'booking_phone', 3, 600, client_phone);
-    if (phoneLimited) return phoneLimited;
 
     const todayPKT = getTodayPKT();
     if (booking_date < todayPKT) {
@@ -150,7 +147,42 @@ export async function onRequestPost({ request, env }) {
     const primaryPackageId = pickedPkgs.length ? Number(pickedPkgs[0].id) : null;
 
     let token_code = '';
+    let merged = false;
+    let finalSubtotal = subtotal_pkr;
+    let finalDiscount = discount_pkr;
+    let finalTotal = total_pkr;
+    let finalDuration = total_duration_min;
+    let finalNotes = notes;
+
     if (env?.DB) {
+      // Smart Auto-Merge: Same phone + same name + same date while status is 'pending'
+      try {
+        const existingPending = await env.DB.prepare(
+          `SELECT * FROM bookings
+           WHERE client_phone = ? AND LOWER(client_name) = LOWER(?) AND booking_date = ? AND status = 'pending'
+           ORDER BY id DESC LIMIT 1`
+        ).bind(client_phone, client_name, booking_date).first();
+
+        if (existingPending) {
+          merged = true;
+          token_code = existingPending.token_code;
+          finalSubtotal = Number(existingPending.subtotal_pkr || 0) + subtotal_pkr;
+          finalDiscount = Number(existingPending.discount_pkr || 0) + discount_pkr;
+          finalTotal = Number(existingPending.total_pkr || 0) + total_pkr;
+          finalDuration = Number(existingPending.total_duration_min || 0) + total_duration_min;
+          const prevNotes = String(existingPending.notes || '').trim();
+          finalNotes = prevNotes ? (prevNotes.includes(notes) ? prevNotes : `${prevNotes} | + ${notes}`) : notes;
+
+          await env.DB.prepare(
+            `UPDATE bookings
+             SET subtotal_pkr = ?, discount_pkr = ?, total_pkr = ?, total_duration_min = ?, notes = ?, updated_at = datetime('now')
+             WHERE id = ?`
+          ).bind(finalSubtotal, finalDiscount, finalTotal, finalDuration, finalNotes, existingPending.id).run();
+        }
+      } catch {}
+    }
+
+    if (env?.DB && !merged) {
       let inserted = false;
       const baseDate = booking_date.replace(/-/g, '');
       const prefix = `MK-${baseDate}-`;
@@ -200,7 +232,7 @@ export async function onRequestPost({ request, env }) {
     }
     const waLines = [
       'Assalam o Alaikum *Moksha by Adeela*!',
-      'I have submitted a booking request:',
+      merged ? 'I added more items to my existing booking:' : 'I have submitted a booking request:',
       '',
       `*TOKEN:* ${token_code}`,
       `*Name:* ${client_name}`,
@@ -211,7 +243,7 @@ export async function onRequestPost({ request, env }) {
       '*Booked Items:*',
       ...bulletLines,
       '',
-      `*Total:* ${formatPKR(total_pkr)}${discount_pkr ? ' (10% custom bundle off)' : ''}`,
+      `*Total:* ${formatPKR(finalTotal)}${finalDiscount ? ' (10% custom bundle off)' : ''}`,
       '',
       '*Track Live Status:*',
       trackUrl,
@@ -219,6 +251,7 @@ export async function onRequestPost({ request, env }) {
     const whatsapp_url = waLink(waLines.join('\n'));
 
     const responsePayload = {
+      merged,
       booking: {
         id: Date.now(),
         token_code,
@@ -229,11 +262,11 @@ export async function onRequestPost({ request, env }) {
         package_ids: packageIds,
         preferred_artist,
         status: 'pending',
-        total_duration_min,
-        subtotal_pkr,
-        discount_pkr,
-        total_pkr,
-        notes,
+        total_duration_min: finalDuration,
+        subtotal_pkr: finalSubtotal,
+        discount_pkr: finalDiscount,
+        total_pkr: finalTotal,
+        notes: finalNotes,
       },
       whatsapp_url,
     };

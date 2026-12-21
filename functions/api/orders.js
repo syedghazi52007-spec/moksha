@@ -3,7 +3,7 @@ import { ensureExtraTables, formatPKR, json, logSecurityEvent, normalizePKPhone,
 
 export async function onRequestPost({ request, env }) {
   try {
-    const limited = await checkRateLimit(env, request, 'order_ip', 5, 600);
+    const limited = await checkRateLimit(env, request, 'order_ip', 20, 600);
     if (limited) return limited;
     const body = await request.json();
     const spamHit = checkSpamShield(body);

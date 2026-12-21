@@ -46,7 +46,7 @@ export default function BookingBuilder({
     open_pct: number;
   } | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [result, setResult] = useState<{ token: string; waUrl: string } | null>(null);
+  const [result, setResult] = useState<{ token: string; waUrl: string; merged?: boolean; duplicateClick?: boolean; totalPkr?: number } | null>(null);
   const [err, setErr] = useState('');
   const [summaryOpen, setSummaryOpen] = useState(true);
   const [consentAccepted, setConsentAccepted] = useState(false);
@@ -206,7 +206,7 @@ export default function BookingBuilder({
           cleaned.unshift({ token: tok, date, savedAt: now });
           localStorage.setItem('moksha_recent_tokens', JSON.stringify(cleaned.slice(0, 5)));
         } catch {}
-        setResult({ token: tok, waUrl: data.whatsapp_url });
+        setResult({ token: tok, waUrl: data.whatsapp_url, merged: Boolean(data.merged), duplicateClick: Boolean(data.duplicate_click), totalPkr: data.booking?.total_pkr });
         onTokenCreated(tok);
       }
     } catch {
@@ -582,10 +582,20 @@ export default function BookingBuilder({
                       ✓
                     </div>
                     <div className="mt-3 text-[0.68rem] font-semibold uppercase tracking-[0.22em] text-[#EBD39A]">
-                      Request Received
+                      {result.merged
+                        ? 'Added to Your Existing Token'
+                        : result.duplicateClick
+                          ? 'Already Submitted'
+                          : 'Request Received'}
                     </div>
                     <p className="mx-auto mt-1.5 max-w-[380px] text-[0.84rem] leading-relaxed text-[#F2E6D2]/90">
-                      Soon you&apos;ll get an update on WhatsApp confirming your appointment and exact time slot for <strong>{formatDateDMY(date)}</strong>.
+                      {result.merged ? (
+                        <>We merged these new items into your existing request for <strong>{formatDateDMY(date)}</strong> so you only have 1 token and 1 combined bill.</>
+                      ) : result.duplicateClick ? (
+                        <>You already tapped Confirm for this exact request — no duplicate was created. Here is your token for <strong>{formatDateDMY(date)}</strong>.</>
+                      ) : (
+                        <>Soon you&apos;ll get an update on WhatsApp confirming your appointment and exact time slot for <strong>{formatDateDMY(date)}</strong>.</>
+                      )}
                     </p>
                     <div className="mx-auto mt-4 flex max-w-[340px] items-center justify-between gap-2 rounded-xl border border-[#CFA660]/40 bg-[#1B140E] px-4 py-3">
                       <div className="text-left">
@@ -607,7 +617,7 @@ export default function BookingBuilder({
                       </button>
                     </div>
                     <div className="mt-2 text-[0.72rem] text-[#E4D4BA]/70">
-                      Saved on this device for 7 days · {pickedPkgs.length + pickedSvcs.length} item(s) · {formatPKR(total)}
+                      Saved on this device for 7 days · Total: {formatPKR(result.totalPkr ?? total)}
                     </div>
                     <div className="mt-5 flex flex-wrap justify-center gap-2.5">
                       <a
