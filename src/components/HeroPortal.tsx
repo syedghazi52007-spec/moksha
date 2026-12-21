@@ -168,7 +168,16 @@ export default function HeroPortal({ onBookNow }: HeroPortalProps) {
               - brightness(1.18) saturate(1.10) makes portrait & golden elements bright & vivid
               - Positive spacing below guarantees RIVER GARDEN · GUJRAT NEVER overlaps the video */}
           <div className="relative flex w-full flex-col items-center md:hidden">
-            <div className="relative w-full">
+            {/* Two-layer soft oval + bottom feather mask so portrait shoulders dissolve to 0% BEFORE the frame edge */}
+            <div
+              className="relative w-full"
+              style={{
+                maskImage:
+                  'radial-gradient(ellipse 76% 68% at 50% 44%, #000 40%, rgba(0,0,0,0.58) 64%, transparent 96%)',
+                WebkitMaskImage:
+                  'radial-gradient(ellipse 76% 68% at 50% 44%, #000 40%, rgba(0,0,0,0.58) 64%, transparent 96%)',
+              }}
+            >
               <video
                 autoPlay
                 muted
@@ -178,15 +187,23 @@ export default function HeroPortal({ onBookNow }: HeroPortalProps) {
                 poster="/assets/hero_poster.jpg"
                 className="block h-auto w-full object-contain mix-blend-screen"
                 style={{
-                  filter: 'contrast(1.14) brightness(1.20) saturate(1.10)',
+                  filter: 'contrast(1.14) brightness(1.18) saturate(1.08)',
                   maskImage:
-                    'radial-gradient(ellipse 84% 78% at 50% 48%, #000 48%, rgba(0,0,0,0.62) 70%, transparent 98%)',
+                    'linear-gradient(to bottom, transparent 0%, #000 14%, #000 60%, rgba(0,0,0,0.50) 76%, rgba(0,0,0,0.14) 88%, transparent 96%)',
                   WebkitMaskImage:
-                    'radial-gradient(ellipse 84% 78% at 50% 48%, #000 48%, rgba(0,0,0,0.62) 70%, transparent 98%)',
+                    'linear-gradient(to bottom, transparent 0%, #000 14%, #000 60%, rgba(0,0,0,0.50) 76%, rgba(0,0,0,0.14) 88%, transparent 96%)',
                 }}
               >
                 <source src="/assets/hero_1080p.mp4" type="video/mp4" />
               </video>
+              {/* Soft warm skin-toned mist bridging shoulders smoothly into the espresso-gold canvas */}
+              <div
+                className="pointer-events-none absolute inset-x-0 bottom-0 h-20"
+                style={{
+                  background:
+                    'linear-gradient(to bottom, transparent 0%, rgba(168,118,68,0.10) 38%, rgba(22,16,10,0.72) 78%, rgba(18,13,8,0.98) 100%)',
+                }}
+              />
             </div>
 
             {/* Clean lotus divider safely BELOW the video (zero overlap!) */}
