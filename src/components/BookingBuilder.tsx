@@ -33,7 +33,18 @@ export default function BookingBuilder({
   const [phone, setPhone] = useState('');
   const [date, setDate] = useState(getTodayPKT());
   const [artist, setArtist] = useState('Any Senior Artist');
-  const [avail, setAvail] = useState<{ open: boolean; reason?: string; booked_pct: number; open_pct: number } | null>(null);
+  interface SlotWindow { start: string; end: string; label: string; }
+  const [avail, setAvail] = useState<{
+    open: boolean;
+    reason?: string;
+    hours?: string;
+    active_bookings?: number;
+    pending_unslotted?: number;
+    booked_slots?: SlotWindow[];
+    free_slots?: SlotWindow[];
+    booked_pct: number;
+    open_pct: number;
+  } | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState<{ token: string; waUrl: string } | null>(null);
   const [err, setErr] = useState('');
@@ -402,19 +413,65 @@ export default function BookingBuilder({
                 </div>
               </div>
 
-              <div className="mb-3.5 rounded-xl border border-ink/10 bg-white p-3.5">
+              <div className="mb-3.5 rounded-xl border border-ink/10 bg-white p-4">
                 {avail && !avail.open ? (
-                  <span className="text-[0.84rem] text-[#8c2d23]">{avail.reason}</span>
+                  <span className="text-[0.84rem] font-medium text-[#8c2d23]">{avail.reason}</span>
                 ) : (
                   <>
-                    <div className="text-[0.74rem] text-muted">
-                      Open Windows · {date} (11:00 AM – 7:30 PM PKT)
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[0.74rem] font-medium text-muted">
+                      <span>Time Availability · {date} ({avail?.hours || '11:00 AM – 7:30 PM'} PKT)</span>
+                      {typeof avail?.active_bookings === 'number' && (
+                        <span>
+                          {avail.active_bookings} active booking{avail.active_bookings === 1 ? '' : 's'}
+                          {avail.pending_unslotted ? ` (${avail.pending_unslotted} awaiting slot)` : ''}
+                        </span>
+                      )}
                     </div>
-                    <div className="mt-2 flex h-2.5 gap-1 overflow-hidden rounded-full">
-                      <div className="bg-[#cde0cf]" style={{ width: `${Math.max(15, (avail?.open_pct ?? 70) / 2)}%` }} />
-                      <div className="bg-[#b08968]" style={{ width: `${Math.max(10, avail?.booked_pct ?? 30)}%` }} />
-                      <div className="flex-1 bg-[#cde0cf]" />
+
+                    <div className="mt-2 flex h-2.5 gap-1 overflow-hidden rounded-full bg-[#efe7d8]">
+                      <div className="bg-[#b08968]" style={{ width: `${avail?.booked_pct ?? 0}%` }} />
+                      <div className="flex-1 bg-[#9fc5a2]" />
                     </div>
+
+                    <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                      <div>
+                        <div className="mb-1 text-[0.66rem] font-semibold uppercase tracking-[0.14em] text-[#8c2d23]">
+                          Already Booked
+                        </div>
+                        {avail?.booked_slots?.length ? (
+                          <div className="flex flex-wrap gap-1.5">
+                            {avail.booked_slots.map((slot) => (
+                              <span key={slot.label} className="rounded-full border border-[#d7b59a] bg-[#fdf2e9] px-2.5 py-0.5 text-[0.72rem] font-medium text-[#7c4a26]">
+                                {slot.label}
+                              </span>
+                            ))}
+                          </div>
+                        ) : (
+                          <div className="text-[0.74rem] text-muted">No exact slots booked yet.</div>
+                        )}
+                      </div>
+
+                      <div>
+                        <div className="mb-1 text-[0.66rem] font-semibold uppercase tracking-[0.14em] text-[#2f6f3e]">
+                          Available Windows
+                        </div>
+                        {avail?.free_slots?.length ? (
+                          <div className="flex flex-wrap gap-1.5">
+                            {avail.free_slots.map((slot) => (
+                              <span key={slot.label} className="rounded-full border border-[#a9d0ad] bg-[#eef7ef] px-2.5 py-0.5 text-[0.72rem] font-medium text-[#245931]">
+                                {slot.label}
+                              </span>
+                            ))}
+                          </div>
+                        ) : (
+                          <div className="text-[0.74rem] font-medium text-[#8c2d23]">Day looks full — receptionist will advise.</div>
+                        )}
+                      </div>
+                    </div>
+
+                    <p className="mt-2.5 text-[0.73rem] leading-snug text-muted">
+                      Agree with the open windows above? Click <strong>Confirm &amp; Request Token</strong> — our receptionist will allot your exact confirmed time slot and message you on WhatsApp with your token &amp; tracking link.
+                    </p>
                   </>
                 )}
               </div>
@@ -446,23 +503,37 @@ export default function BookingBuilder({
                   The salon assigns your final approximate time window on WhatsApp.
                 </span>
                 <button onClick={handleSubmit} disabled={submitting} className="btn-dark">
-                  {submitting ? 'Generating Token…' : 'Request Token'}
+                  {submitting ? 'Generating Token…' : 'Confirm & Request Token'}
                 </button>
               </div>
 
               {result && (
-                <div className="mt-4 rounded-2xl bg-obsidian p-5 text-white">
-                  <div className="text-[0.88rem]">
-                    Token Requested: <strong className="text-gold">{result.token}</strong>
+                <div className="mt-4 rounded-2xl border border-[#CFA660]/40 bg-obsidian p-5 text-white">
+                  <div className="text-[0.68rem] uppercase tracking-[0.2em] text-[#EBD39A]">
+                    Booking Request Received
                   </div>
-                  <a
-                    href={result.waUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="btn-gold mt-3 px-4 py-2 text-[0.72rem]"
-                  >
-                    Confirm on WhatsApp
-                  </a>
+                  <div className="mt-1 font-serif text-[1.6rem] tracking-[0.06em] text-[#F1DDB0]">
+                    {result.token}
+                  </div>
+                  <p className="mt-1 text-[0.8rem] text-[#E4D4BA]/85">
+                    Our receptionist will confirm your exact time slot for <strong>{date}</strong> and message you on WhatsApp.
+                  </p>
+                  <div className="mt-3 flex flex-wrap gap-2.5">
+                    <a
+                      href={result.waUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="btn-gold px-4 py-2 text-[0.72rem]"
+                    >
+                      Open WhatsApp
+                    </a>
+                    <a
+                      href={`/track?token=${encodeURIComponent(result.token)}`}
+                      className="inline-flex items-center rounded-full border border-[#CFA660]/45 px-4 py-2 text-[0.72rem] font-semibold uppercase tracking-[0.1em] text-[#F1DDB0] transition hover:bg-[#CFA660]/15"
+                    >
+                      Track Token
+                    </a>
+                  </div>
                 </div>
               )}
             </div>

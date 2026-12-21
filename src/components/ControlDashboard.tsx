@@ -62,6 +62,68 @@ interface SecurityLog {
   created_at: string;
 }
 
+
+function slotToMin(hhmm?: string | null): number | null {
+  const m = String(hhmm || '').trim().match(/^(\d{1,2}):(\d{2})$/);
+  if (!m) return null;
+  const h = Number(m[1]);
+  const mn = Number(m[2]);
+  if (h < 0 || h > 23 || mn < 0 || mn > 59) return null;
+  return h * 60 + mn;
+}
+
+function fmtMin12(min: number): string {
+  const h24 = Math.floor(min / 60) % 24;
+  const m = min % 60;
+  const suffix = h24 >= 12 ? 'PM' : 'AM';
+  const h12 = h24 % 12 || 12;
+  return `${h12}:${String(m).padStart(2, '0')} ${suffix}`;
+}
+
+function fmtHHMM12(hhmm?: string | null): string {
+  const m = slotToMin(hhmm);
+  return m === null ? '' : fmtMin12(m);
+}
+
+function minToHHMM(min: number): string {
+  const h = Math.floor(min / 60) % 24;
+  const m = min % 60;
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+}
+
+function computeDayWindows(dayBookings: BookingRecord[], openHHMM = '11:00', closeHHMM = '19:30') {
+  const openMin = slotToMin(openHHMM) ?? 660;
+  const closeMin = slotToMin(closeHHMM) ?? 1170;
+  const raw: [number, number][] = [];
+  for (const b of dayBookings) {
+    if (['cancelled', 'expired', 'no_show'].includes(b.status)) continue;
+    const s = slotToMin(b.assigned_window_start);
+    const e = slotToMin(b.assigned_window_end);
+    if (s !== null && e !== null && e > s) {
+      const cs = Math.max(openMin, s);
+      const ce = Math.min(closeMin, e);
+      if (ce > cs) raw.push([cs, ce]);
+    }
+  }
+  raw.sort((a, b) => a[0] - b[0]);
+  const booked: [number, number][] = [];
+  for (const iv of raw) {
+    if (!booked.length || iv[0] > booked[booked.length - 1][1]) booked.push([iv[0], iv[1]]);
+    else booked[booked.length - 1][1] = Math.max(booked[booked.length - 1][1], iv[1]);
+  }
+  const free: [number, number][] = [];
+  let cursor = openMin;
+  for (const [bs, be] of booked) {
+    if (bs > cursor) free.push([cursor, bs]);
+    cursor = Math.max(cursor, be);
+  }
+  if (cursor < closeMin) free.push([cursor, closeMin]);
+  return {
+    booked: booked.map(([s, e]) => ({ start: minToHHMM(s), end: minToHHMM(e), label: `${fmtMin12(s)} – ${fmtMin12(e)}` })),
+    free: free.map(([s, e]) => ({ start: minToHHMM(s), end: minToHHMM(e), label: `${fmtMin12(s)} – ${fmtMin12(e)}` })),
+  };
+}
+
 export default function ControlDashboard() {
   const [authed, setAuthed] = useState<boolean | null>(null);
   const [password, setPassword] = useState('');
@@ -253,6 +315,8 @@ export default function ControlDashboard() {
     loadAll();
   }
 
+  const [slotDrafts, setSlotDrafts] = useState<Record<number, { start: string; end: string }>>({});
+
   async function updateBookingStatus(id: number, status: BookingStatus) {
     await fetch('/api/control/queue', {
       method: 'PATCH',
@@ -260,6 +324,54 @@ export default function ControlDashboard() {
       body: JSON.stringify({ id, status }),
     });
     loadAll();
+  }
+
+  async function allotBookingSlot(b: BookingRecord, start: string, end: string) {
+    if (!start || !end || start >= end) {
+      flash('Please select a valid start and end time (end must be after start).');
+      return;
+    }
+    const res = await fetch('/api/control/queue', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        id: b.id,
+        status: b.status === 'pending' ? 'confirmed' : b.status,
+        assigned_window_start: start,
+        assigned_window_end: end,
+      }),
+    });
+    if (res.ok) {
+      flash(`Slot ${fmtHHMM12(start)} – ${fmtHHMM12(end)} allotted to ${b.token_code}.`);
+      loadAll();
+    } else {
+      flash('Could not save time slot. Please try again.');
+    }
+  }
+
+  function buildReceptionistWaUrl(b: BookingRecord) {
+    const start = slotDrafts[b.id]?.start ?? b.assigned_window_start ?? '';
+    const end = slotDrafts[b.id]?.end ?? b.assigned_window_end ?? '';
+    const windowText = start && end ? `${fmtHHMM12(start)} – ${fmtHHMM12(end)}` : 'To be confirmed shortly';
+    const origin = typeof window !== 'undefined' ? window.location.origin : 'https://mokshabyaddela.pages.dev';
+    const trackUrl = `${origin}/track?token=${encodeURIComponent(b.token_code)}`;
+    const statusLabel = b.status === 'pending' && start && end ? 'CONFIRMED' : b.status.replace('_', ' ').toUpperCase();
+    const lines = [
+      `Assalam o Alaikum ${b.client_name}!`,
+      `Your appointment at *Moksha by Adeela* is *${statusLabel}*.`,
+      '',
+      `*TOKEN: ${b.token_code}*`,
+      `Date: ${b.booking_date}`,
+      `Time Slot: ${windowText}`,
+      b.notes ? `Details: ${b.notes}` : '',
+      `Total: ${formatPKR(b.total_pkr)}`,
+      '',
+      `Track your live token status here:`,
+      trackUrl,
+      '',
+      `Please arrive 10 minutes before your slot. See you soon!`,
+    ].filter((line, idx, arr) => !(line === '' && arr[idx - 1] === ''));
+    return waLink(lines.join('\n'), b.client_phone);
   }
 
   async function updateOrderStatus(id: number, status: string) {
@@ -600,65 +712,154 @@ export default function ControlDashboard() {
 
           {tab === 'queue' && (
             <div>
-              <h2 className="mb-4 font-serif text-[1.6rem]">Live Bookings & Queue (Date-Wise)</h2>
-              {sortedBookingDates.length ? sortedBookingDates.map((d) => (
-                <div key={d} className="mb-5">
-                  <div className="mb-2 flex items-center justify-between rounded-lg bg-[#F5E8CE] px-3.5 py-2 text-xs font-semibold uppercase tracking-[0.12em] text-[#6B4E23]">
-                    <span>{d}</span>
-                    <span>{bookingsByDate[d].length} Booking{bookingsByDate[d].length > 1 ? 's' : ''}</span>
-                  </div>
-                  <div className="overflow-x-auto rounded-xl border border-[#e5dccb]">
-                    <table className="w-full border-collapse text-left text-[0.84rem]">
-                      <tbody>
-                        {bookingsByDate[d].map((b) => (
-                          <tr key={b.id} className="border-t border-[#efe7d8] first:border-t-0">
-                            <td className="p-2.5 font-mono font-semibold text-[#7D5B2B]">{b.token_code}</td>
-                            <td className="p-2.5">
-                              <div className="flex flex-wrap items-center gap-1.5 font-medium">
-                                <span>{b.client_name}</span>
-                                {(() => {
-                                  const n = b.notes || '';
-                                  const m = n.match(/^PACKAGES \((\d+)\):/);
-                                  const hasPkg = Boolean(b.package_id || m || n.startsWith('PACKAGE:'));
-                                  const hasSvc = n.includes('| SERVICES:');
-                                  return (
-                                    <>
-                                      {hasPkg && (
-                                        <span className="rounded-full bg-[#18120C] px-2 py-0.5 text-[0.62rem] font-semibold uppercase tracking-[0.12em] text-[#EBD39A]">
-                                          {m ? `${m[1]} Packages` : 'Package'}
-                                        </span>
-                                      )}
-                                      {hasSvc && (
-                                        <span className="rounded-full bg-[#F5E8CE] px-2 py-0.5 text-[0.62rem] font-semibold uppercase tracking-[0.1em] text-[#7D5B2B]">
-                                          + Services
-                                        </span>
-                                      )}
-                                    </>
-                                  );
-                                })()}
+              <h2 className="mb-1 font-serif text-[1.6rem]">Live Bookings &amp; Queue (Date-Wise)</h2>
+              <p className="mb-4 text-[0.82rem] text-slate-600">
+                Assign each client an exact time slot from the free windows below, then click <strong>WhatsApp</strong> to send their pre-filled confirmation, highlighted token, and tracking link.
+              </p>
+              {sortedBookingDates.length ? sortedBookingDates.map((d) => {
+                const dayList = bookingsByDate[d];
+                const { booked, free } = computeDayWindows(dayList, '11:00', '19:30');
+                return (
+                  <div key={d} className="mb-6">
+                    <div className="mb-2 rounded-xl bg-[#F5E8CE] px-4 py-2.5 text-[#6B4E23]">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold uppercase tracking-[0.12em]">
+                        <span>{d}</span>
+                        <span>{dayList.length} Booking{dayList.length > 1 ? 's' : ''} · Hours 11:00 AM – 7:30 PM</span>
+                      </div>
+                      <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[0.74rem]">
+                        <span>
+                          <strong className="text-[#245931]">Free:</strong>{' '}
+                          {free.length ? free.map((s) => s.label).join(' · ') : 'No open window left'}
+                        </span>
+                        {booked.length > 0 && (
+                          <span>
+                            <strong className="text-[#8c2d23]">Booked:</strong>{' '}
+                            {booked.map((s) => s.label).join(' · ')}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    <div className="space-y-2.5">
+                      {dayList.map((b) => {
+                        const draftStart = slotDrafts[b.id]?.start ?? b.assigned_window_start ?? '';
+                        const draftEnd = slotDrafts[b.id]?.end ?? b.assigned_window_end ?? '';
+                        const hasAllotted = Boolean(b.assigned_window_start && b.assigned_window_end);
+                        const n = b.notes || '';
+                        const m = n.match(/^PACKAGES \((\d+)\):/);
+                        const hasPkg = Boolean(b.package_id || m || n.startsWith('PACKAGE:'));
+                        const hasSvc = n.includes('| SERVICES:');
+                        return (
+                          <div key={b.id} className="rounded-xl border border-[#e5dccb] bg-[#FFFDF9] p-3.5 shadow-sm">
+                            <div className="flex flex-wrap items-start justify-between gap-3">
+                              <div className="min-w-[220px] flex-1">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className="rounded-md bg-[#18120C] px-2 py-0.5 font-mono text-[0.78rem] font-semibold text-[#EBD39A]">
+                                    {b.token_code}
+                                  </span>
+                                  <span className="font-semibold text-[#1c1610]">{b.client_name}</span>
+                                  {hasPkg && (
+                                    <span className="rounded-full bg-[#18120C] px-2 py-0.5 text-[0.62rem] font-semibold uppercase tracking-[0.12em] text-[#EBD39A]">
+                                      {m ? `${m[1]} Packages` : 'Package'}
+                                    </span>
+                                  )}
+                                  {hasSvc && (
+                                    <span className="rounded-full bg-[#F5E8CE] px-2 py-0.5 text-[0.62rem] font-semibold uppercase tracking-[0.1em] text-[#7D5B2B]">
+                                      + Services
+                                    </span>
+                                  )}
+                                  {hasAllotted ? (
+                                    <span className="rounded-full border border-[#a9d0ad] bg-[#eef7ef] px-2.5 py-0.5 text-[0.68rem] font-semibold text-[#245931]">
+                                      Slot: {fmtHHMM12(b.assigned_window_start)} – {fmtHHMM12(b.assigned_window_end)}
+                                    </span>
+                                  ) : (
+                                    <span className="rounded-full border border-[#e3c29d] bg-[#fdf4e8] px-2.5 py-0.5 text-[0.68rem] font-semibold text-[#8a5520]">
+                                      No Slot Allotted
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="mt-1 flex flex-wrap items-center gap-3 text-xs text-slate-600">
+                                  <span className="font-medium text-[#7D5B2B]">{b.client_phone}</span>
+                                  <span className="font-semibold text-[#1c1610]">{formatPKR(b.total_pkr)}</span>
+                                  <span>Artist: {b.preferred_artist || 'Any Senior Artist'}</span>
+                                  {b.total_duration_min ? <span>Est. {b.total_duration_min} min</span> : null}
+                                </div>
+                                {b.notes && (
+                                  <div className="mt-1.5 text-[0.76rem] leading-snug text-slate-600">
+                                    {b.notes}
+                                  </div>
+                                )}
                               </div>
-                              <a href={waLink(`Hi ${b.client_name}, regarding your Moksha token ${b.token_code}`, b.client_phone)} target="_blank" rel="noreferrer" className="text-xs text-[#7D5B2B] underline">
-                                {b.client_phone}
-                              </a>
-                              {b.notes && (
-                                <div className="mt-1 max-w-[380px] text-[0.74rem] leading-snug text-slate-600">
-                                  {b.notes}
+
+                              <div className="flex flex-wrap items-center gap-2">
+                                <select
+                                  value={b.status}
+                                  onChange={(e) => updateBookingStatus(b.id, e.target.value as BookingStatus)}
+                                  className="rounded-lg border border-[#C7A15E]/50 bg-[#FFFBF4] px-2.5 py-1.5 text-[0.8rem] font-medium"
+                                >
+                                  {['pending', 'confirmed', 'waiting', 'in_chair', 'completed', 'late', 'no_show', 'cancelled'].map((st) => (
+                                    <option key={st} value={st}>{st}</option>
+                                  ))}
+                                </select>
+                                <a
+                                  href={buildReceptionistWaUrl(b)}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="inline-flex items-center rounded-lg bg-[#1E7E43] px-3 py-1.5 text-[0.76rem] font-semibold text-white transition hover:bg-[#176435]"
+                                >
+                                  WhatsApp
+                                </a>
+                              </div>
+                            </div>
+
+                            <div className="mt-3 flex flex-wrap items-end gap-2 border-t border-[#efe7d8] pt-2.5">
+                              <label className="flex flex-col text-[0.68rem] font-semibold uppercase tracking-[0.08em] text-slate-500">
+                                Slot Start
+                                <input
+                                  type="time"
+                                  value={draftStart}
+                                  onChange={(e) => setSlotDrafts((prev) => ({ ...prev, [b.id]: { start: e.target.value, end: draftEnd } }))}
+                                  className="mt-0.5 rounded-lg border border-[#C7A15E]/50 bg-white px-2.5 py-1 text-[0.82rem] text-[#1c1610]"
+                                />
+                              </label>
+                              <label className="flex flex-col text-[0.68rem] font-semibold uppercase tracking-[0.08em] text-slate-500">
+                                Slot End
+                                <input
+                                  type="time"
+                                  value={draftEnd}
+                                  onChange={(e) => setSlotDrafts((prev) => ({ ...prev, [b.id]: { start: draftStart, end: e.target.value } }))}
+                                  className="mt-0.5 rounded-lg border border-[#C7A15E]/50 bg-white px-2.5 py-1 text-[0.82rem] text-[#1c1610]"
+                                />
+                              </label>
+                              <button
+                                type="button"
+                                onClick={() => allotBookingSlot(b, draftStart, draftEnd)}
+                                className="rounded-lg bg-[#18120C] px-3.5 py-1.5 text-[0.76rem] font-semibold text-[#EBD39A] transition hover:bg-[#2c2116]"
+                              >
+                                Allot &amp; Confirm
+                              </button>
+                              {free.length > 0 && (
+                                <div className="flex flex-wrap items-center gap-1.5 pl-1">
+                                  <span className="text-[0.68rem] uppercase tracking-[0.08em] text-slate-500">Quick Pick:</span>
+                                  {free.slice(0, 3).map((fw) => (
+                                    <button
+                                      key={fw.label}
+                                      type="button"
+                                      onClick={() => setSlotDrafts((prev) => ({ ...prev, [b.id]: { start: fw.start, end: fw.end } }))}
+                                      className="rounded-full border border-[#a9d0ad] bg-[#eef7ef] px-2.5 py-0.5 text-[0.7rem] font-medium text-[#245931] hover:bg-[#dff0e1]"
+                                    >
+                                      {fw.label}
+                                    </button>
+                                  ))}
                                 </div>
                               )}
-                            </td>
-                            <td className="p-2.5 font-semibold">{formatPKR(b.total_pkr)}</td>
-                            <td className="p-2.5">
-                              <select value={b.status} onChange={(e) => updateBookingStatus(b.id, e.target.value as BookingStatus)} className="rounded border border-[#C7A15E]/50 bg-[#FFFBF4] px-2 py-1 text-[0.8rem]">
-                                {['pending', 'confirmed', 'waiting', 'in_chair', 'completed', 'late', 'no_show', 'cancelled'].map((st) => <option key={st}>{st}</option>)}
-                              </select>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
                   </div>
-                </div>
-              )) : (
+                );
+              }) : (
                 <p className="py-8 text-center text-sm text-slate-500">No bookings yet.</p>
               )}
             </div>

@@ -123,8 +123,17 @@ export async function onRequestPost({ request, env }) {
     if (env?.DB) {
       let inserted = false;
       const baseDate = booking_date.replace(/-/g, '');
-      const countRow = await env.DB.prepare('SELECT COUNT(*) as cnt FROM bookings WHERE booking_date = ?').bind(booking_date).first();
-      let seq = Number(countRow?.cnt || 0) + 1;
+      const prefix = `MK-${baseDate}-`;
+      const existingRes = await env.DB.prepare('SELECT token_code FROM bookings WHERE booking_date = ?').bind(booking_date).all();
+      let maxSeq = 0;
+      for (const row of existingRes.results || []) {
+        const code = String(row.token_code || '');
+        if (code.startsWith(prefix)) {
+          const num = parseInt(code.slice(prefix.length), 10);
+          if (Number.isFinite(num) && num > maxSeq) maxSeq = num;
+        }
+      }
+      let seq = maxSeq + 1;
 
       for (let attempt = 0; attempt < 5; attempt++) {
         token_code = `MK-${baseDate}-${String(seq + attempt).padStart(3, '0')}`;
@@ -147,8 +156,10 @@ export async function onRequestPost({ request, env }) {
       token_code = `MK-${booking_date.replace(/-/g, '')}-${String(sameDayCount + 1).padStart(3, '0')}`;
     }
 
+    const origin = new URL(request.url).origin;
+    const trackUrl = `${origin}/track?token=${encodeURIComponent(token_code)}`;
     const whatsapp_url = waLink(
-      `Assalam o Alaikum Moksha by Adeela!\nToken: ${token_code}\nName: ${client_name}\nDate: ${booking_date}\nArtist: ${preferred_artist}\n${notes}\nTotal: ${formatPKR(total_pkr)}${discount_pkr ? ' (10% custom services bundle off applied)' : ''}`
+      `Assalam o Alaikum Moksha by Adeela!\n*TOKEN: ${token_code}*\nName: ${client_name}\nDate: ${booking_date}\nArtist: ${preferred_artist}\n${notes}\nTotal: ${formatPKR(total_pkr)}${discount_pkr ? ' (10% custom services bundle off applied)' : ''}\n\nTrack Status: ${trackUrl}`
     );
 
     return json({

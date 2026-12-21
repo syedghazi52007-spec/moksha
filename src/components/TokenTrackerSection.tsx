@@ -33,6 +33,15 @@ export default function TokenTrackerSection({ externalToken }: TokenTrackerSecti
     if (externalToken) {
       setInput(externalToken);
       check(externalToken);
+      return;
+    }
+    if (typeof window !== 'undefined') {
+      const q = new URLSearchParams(window.location.search).get('token');
+      if (q && q.trim()) {
+        const clean = q.trim().toUpperCase();
+        setInput(clean);
+        check(clean);
+      }
     }
   }, [externalToken, check]);
 
