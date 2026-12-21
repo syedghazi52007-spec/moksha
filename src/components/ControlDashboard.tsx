@@ -149,6 +149,8 @@ export default function ControlDashboard() {
   const [authed, setAuthed] = useState<boolean | null>(null);
   const [password, setPassword] = useState('');
   const [loginErr, setLoginErr] = useState('');
+  const [lockSeconds, setLockSeconds] = useState(0);
+  const [loginLoading, setLoginLoading] = useState(false);
   const [tab, setTab] = useState<Tab>('overview');
 
   const [bookings, setBookings] = useState<BookingRecord[]>([]);
@@ -292,19 +294,51 @@ export default function ControlDashboard() {
     return () => clearInterval(id);
   }, [authed, loadAll]);
 
+  useEffect(() => {
+    if (lockSeconds <= 0) return;
+    const t = setInterval(() => {
+      setLockSeconds((prev) => {
+        if (prev <= 1) {
+          setLoginErr('');
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => clearInterval(t);
+  }, [lockSeconds]);
+
   async function login() {
+    if (lockSeconds > 0 || loginLoading) return;
     setLoginErr('');
-    const res = await fetch('/api/control/login', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ password }),
-    });
-    if (!res.ok) {
-      setLoginErr('Invalid password / PIN.');
-      return;
+    setLoginLoading(true);
+    try {
+      const res = await fetch('/api/control/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 429) {
+        const retryHdr = Number(res.headers.get('Retry-After') || 0);
+        const secs = Math.max(1, Number(data?.retry_after_sec) || retryHdr || 900);
+        setLockSeconds(secs);
+        setLoginErr(data?.error || 'Too many failed attempts. Please wait before trying again.');
+        return;
+      }
+      if (!res.ok) {
+        setLoginErr(data?.error || 'Invalid password / PIN.');
+        return;
+      }
+      setLockSeconds(0);
+      setLoginErr('');
+      setAuthed(true);
+      loadAll();
+    } catch {
+      setLoginErr('Network error. Please try again.');
+    } finally {
+      setLoginLoading(false);
     }
-    setAuthed(true);
-    loadAll();
   }
 
   async function logout() {
@@ -1040,11 +1074,31 @@ export default function ControlDashboard() {
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && login()}
+            disabled={lockSeconds > 0 || loginLoading}
             placeholder="Admin Password"
-            className="mt-5 w-full rounded-xl border border-[#CFA660]/35 bg-white px-4 py-3 text-center text-[#18120C] outline-none focus:border-[#EBD39A]"
+            className="mt-5 w-full rounded-xl border border-[#CFA660]/35 bg-white px-4 py-3 text-center text-[#18120C] outline-none focus:border-[#EBD39A] disabled:opacity-50"
           />
-          {loginErr && <p className="mt-2 text-[0.8rem] text-red-400">{loginErr}</p>}
-          <button onClick={login} className="btn-gold mt-4 w-full">Unlock Control Panel</button>
+          {lockSeconds > 0 ? (
+            <div className="mt-3 rounded-xl border border-red-300 bg-red-50 px-3 py-2.5 text-[0.8rem] font-medium text-red-700">
+              Locked due to too many attempts. Try again in{' '}
+              <span className="font-mono font-bold">
+                {String(Math.floor(lockSeconds / 60)).padStart(2, '0')}:{String(lockSeconds % 60).padStart(2, '0')}
+              </span>
+            </div>
+          ) : loginErr ? (
+            <p className="mt-2 text-[0.8rem] text-red-600">{loginErr}</p>
+          ) : null}
+          <button
+            onClick={login}
+            disabled={lockSeconds > 0 || loginLoading}
+            className="btn-gold mt-4 w-full disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {lockSeconds > 0
+              ? `Locked (${String(Math.floor(lockSeconds / 60)).padStart(2, '0')}:${String(lockSeconds % 60).padStart(2, '0')})`
+              : loginLoading
+                ? 'Checking…'
+                : 'Unlock Control Panel'}
+          </button>
           <Link href="/" className="mt-4 inline-block text-[0.76rem] text-[#7D5B2B] hover:underline">← Back to Site</Link>
         </div>
       </div>

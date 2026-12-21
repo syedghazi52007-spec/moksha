@@ -75,7 +75,11 @@ export async function checkRateLimit(env, request, bucket, maxHits = 5, windowSe
     if (nextCount > maxHits) {
       const retryAfter = Math.max(1, windowSec - (nowSec - Number(row.win_start)));
       return json(
-        { error: `Too many requests. Please wait ${Math.ceil(retryAfter / 60)} minute(s) and try again.`, code: 'RATE_LIMITED' },
+        {
+          error: `Too many requests. Please wait ${Math.ceil(retryAfter / 60)} minute(s) and try again.`,
+          code: 'RATE_LIMITED',
+          retry_after_sec: retryAfter,
+        },
         429,
         { 'Retry-After': String(retryAfter) }
       );
@@ -127,4 +131,30 @@ export function checkSpamShield(body) {
     }
   }
   return null;
+}
+
+
+export async function clearRateLimit(env, request, bucket, extraKey = '') {
+  if (!env?.DB) return;
+  await ensureRateTable(env);
+  const ip = getClientIP(request);
+  const key = `rl:${bucket}:${extraKey || ip}`;
+  try {
+    await env.DB.prepare('DELETE FROM rate_limits WHERE k = ?').bind(key).run();
+  } catch {}
+}
+
+export async function getRemainingAttempts(env, request, bucket, maxHits = 5, windowSec = 900, extraKey = '') {
+  if (!env?.DB) return maxHits;
+  await ensureRateTable(env);
+  const ip = getClientIP(request);
+  const key = `rl:${bucket}:${extraKey || ip}`;
+  const nowSec = Math.floor(Date.now() / 1000);
+  try {
+    const row = await env.DB.prepare('SELECT cnt, win_start FROM rate_limits WHERE k = ? LIMIT 1').bind(key).first();
+    if (!row || nowSec - Number(row.win_start) >= windowSec) return maxHits;
+    return Math.max(0, maxHits - Number(row.cnt));
+  } catch {
+    return maxHits;
+  }
 }
