@@ -2,6 +2,7 @@
 
 import { useRef, useState } from 'react';
 import { X } from 'lucide-react';
+import { stepShelfCard, useCenterSpotlight } from '@/lib/useCenterSpotlight';
 
 export interface GalleryItem {
   id: number;
@@ -14,10 +15,12 @@ export default function GallerySection({ items }: { items: GalleryItem[] }) {
   const scrollerRef = useRef<HTMLDivElement>(null);
   const [active, setActive] = useState<GalleryItem | null>(null);
 
+  useCenterSpotlight(scrollerRef, items.length);
+
   if (!items.length) return null;
 
   const slide = (dir: -1 | 1) => {
-    scrollerRef.current?.scrollBy({ left: dir * 320, behavior: 'smooth' });
+    stepShelfCard(scrollerRef.current, dir, 320);
   };
 
   return (
@@ -58,14 +61,14 @@ export default function GallerySection({ items }: { items: GalleryItem[] }) {
 
       <div
         ref={scrollerRef}
-        className="spotlight-group no-scrollbar mx-auto flex max-w-[1440px] gap-4 overflow-x-auto px-5 pb-8 pt-4 snap-x snap-mandatory md:px-14"
+        className="spotlight-group no-scrollbar mx-auto flex max-w-[1440px] gap-4 overflow-x-auto px-[calc(50%-125px)] pb-10 pt-6 snap-x snap-mandatory md:px-14 md:pb-8 md:pt-4"
       >
         {items.map((g) => (
           <button
             key={g.id}
             type="button"
             onClick={() => setActive(g)}
-            className="spot-item group relative h-[320px] w-[250px] shrink-0 snap-start overflow-hidden rounded-[22px] border border-[#CFA660]/30 bg-[#1B140E] text-left md:h-[360px] md:w-[285px]"
+            className="spot-item group relative h-[320px] w-[250px] shrink-0 snap-center md:snap-start overflow-hidden rounded-[22px] border border-[#CFA660]/30 bg-[#1B140E] text-left md:h-[360px] md:w-[285px]"
           >
             <img
               src={g.image_url}

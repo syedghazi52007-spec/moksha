@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { formatPKR } from '@/lib/format';
+import { stepShelfCard, useCenterSpotlight } from '@/lib/useCenterSpotlight';
 import type { ProductItem, ServiceItem } from '@/lib/types';
 
 interface ScrollShelfProps {
@@ -78,10 +79,10 @@ export default function ScrollShelf({
     };
   }, [shownServices, shownProducts]);
 
+  useCenterSpotlight(scrollerRef, `${activeCat}-${shownServices?.length ?? 0}-${shownProducts?.length ?? 0}`);
+
   const slide = (dir: -1 | 1) => {
-    const el = scrollerRef.current;
-    if (!el) return;
-    el.scrollBy({ left: dir * 340, behavior: 'smooth' });
+    stepShelfCard(scrollerRef.current, dir, 340);
   };
 
   return (
@@ -168,14 +169,14 @@ export default function ScrollShelf({
       {/* Natural horizontal shelf + dramatic zero-lag spotlight pop on hover */}
       <div
         ref={scrollerRef}
-        className="spotlight-group no-scrollbar mx-auto flex max-w-[1440px] gap-5 overflow-x-auto px-5 pb-10 pt-6 snap-x snap-mandatory md:px-14"
+        className="spotlight-group no-scrollbar mx-auto flex max-w-[1440px] gap-5 overflow-x-auto px-[calc(50%-134px)] pb-12 pt-8 snap-x snap-mandatory md:px-14 md:pb-10 md:pt-6"
       >
         {shownServices?.map((s) => {
           const active = selectedServiceIds.includes(s.id);
           return (
             <article
               key={s.id}
-              className={`spot-card spot-item snap-start ${isDark ? 'spot-card-dark' : 'spot-card-warm'}`}
+              className={`spot-card spot-item snap-center md:snap-start ${isDark ? 'spot-card-dark' : 'spot-card-warm'}`}
             >
               <div className="relative aspect-[4/3] overflow-hidden bg-[#1D1610]">
                 <img
@@ -234,7 +235,7 @@ export default function ScrollShelf({
         {shownProducts?.map((p) => (
           <article
             key={p.id}
-            className={`spot-card spot-item snap-start ${isDark ? 'spot-card-dark' : 'spot-card-warm'}`}
+            className={`spot-card spot-item snap-center md:snap-start ${isDark ? 'spot-card-dark' : 'spot-card-warm'}`}
           >
             <div className="relative aspect-[4/3] overflow-hidden bg-[#1D1610]">
               <img

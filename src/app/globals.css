@@ -75,10 +75,12 @@ body {
   color: #F6EFE2;
 }
 
-.spot-card-dark:hover {
-  transform: translateY(-8px) scale(1.02);
-  border-color: rgba(241, 221, 176, 0.72);
-  box-shadow: 0 24px 48px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(241, 221, 176, 0.35);
+@media (hover: hover) and (pointer: fine) {
+  .spot-card-dark:hover {
+    transform: translateY(-8px) scale(1.02);
+    border-color: rgba(241, 221, 176, 0.72);
+    box-shadow: 0 24px 48px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(241, 221, 176, 0.35);
+  }
 }
 
 .spot-card-warm {
@@ -88,10 +90,12 @@ body {
   color: #1A140F;
 }
 
-.spot-card-warm:hover {
-  transform: translateY(-8px) scale(1.02);
-  border-color: rgba(169, 132, 67, 0.72);
-  box-shadow: 0 22px 44px rgba(28, 20, 12, 0.22);
+@media (hover: hover) and (pointer: fine) {
+  .spot-card-warm:hover {
+    transform: translateY(-8px) scale(1.02);
+    border-color: rgba(169, 132, 67, 0.72);
+    box-shadow: 0 22px 44px rgba(28, 20, 12, 0.22);
+  }
 }
 
 @media (max-width: 768px) {
@@ -110,24 +114,40 @@ body {
   scrollbar-width: none;
 }
 
-/* Dramatic zero-lag Spotlight Hover (NO slow CSS blur filter!) */
-.spotlight-group:hover .spot-item {
-  opacity: 0.42;
-  transform: scale(0.95);
-}
+/* Dramatic zero-lag Spotlight (Desktop hover + Automatic Mobile scroll-center lift!) */
 .spotlight-group .spot-item {
-  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 0.24s ease,
-    box-shadow 0.28s cubic-bezier(0.22, 1, 0.36, 1),
-    border-color 0.24s ease;
-  
+  transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.26s ease,
+    box-shadow 0.3s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.26s ease;
+  will-change: transform, opacity;
 }
-.spotlight-group .spot-item:hover {
+
+@media (hover: hover) and (pointer: fine) {
+  .spotlight-group:hover .spot-item {
+    opacity: 0.42;
+    transform: scale(0.95);
+  }
+  .spotlight-group .spot-item:hover {
+    opacity: 1 !important;
+    transform: translateY(-14px) scale(1.07) !important;
+    z-index: 40;
+    border-color: #CFA660 !important;
+    box-shadow: 0 36px 72px rgba(10, 7, 4, 0.48), 0 0 0 1.5px #CFA660 !important;
+  }
+}
+
+/* Mobile / touch auto-lift when card enters center while swiping (no tap required) */
+.spotlight-group .spot-item.is-dim-sibling {
+  opacity: 0.56;
+  transform: scale(0.93);
+}
+.spotlight-group .spot-item.is-active-center {
   opacity: 1 !important;
-  transform: translateY(-14px) scale(1.07) !important;
-  z-index: 40;
+  transform: translateY(-10px) scale(1.04) !important;
+  z-index: 30;
   border-color: #CFA660 !important;
-  box-shadow: 0 36px 72px rgba(10, 7, 4, 0.48), 0 0 0 1.5px #CFA660 !important;
+  box-shadow: 0 24px 48px rgba(10, 7, 4, 0.34), 0 0 0 1.25px rgba(207, 166, 96, 0.65) !important;
 }
 
 /* v20 Micro-interactions & smooth tactile motion */

@@ -2,6 +2,7 @@
 
 import { useRef } from 'react';
 import { formatPKR } from '@/lib/format';
+import { stepShelfCard, useCenterSpotlight } from '@/lib/useCenterSpotlight';
 import type { BridalPackage } from '@/lib/types';
 
 interface BridalPackagesProps {
@@ -13,8 +14,10 @@ interface BridalPackagesProps {
 export default function BridalPackages({ packages, selectedPackageIds = [], onSelectPackage }: BridalPackagesProps) {
   const scrollerRef = useRef<HTMLDivElement>(null);
 
+  useCenterSpotlight(scrollerRef, packages.length);
+
   const slide = (dir: -1 | 1) => {
-    scrollerRef.current?.scrollBy({ left: dir * 350, behavior: 'smooth' });
+    stepShelfCard(scrollerRef.current, dir, 350);
   };
 
   return (
@@ -62,7 +65,7 @@ export default function BridalPackages({ packages, selectedPackageIds = [], onSe
       {/* Horizontal Scroll Track — handles 3 or 30 custom packages seamlessly */}
       <div
         ref={scrollerRef}
-        className="spotlight-group no-scrollbar mx-auto flex max-w-[1380px] gap-5 overflow-x-auto px-5 pb-8 pt-5 snap-x snap-mandatory md:px-14"
+        className="spotlight-group no-scrollbar mx-auto flex max-w-[1380px] gap-5 overflow-x-auto px-[calc(50%-150px)] pb-10 pt-7 snap-x snap-mandatory md:px-14 md:pb-8 md:pt-5"
       >
         {packages.map((p, idx) => {
           const featured = idx === 0;
@@ -75,7 +78,7 @@ export default function BridalPackages({ packages, selectedPackageIds = [], onSe
           return (
             <article
               key={p.id}
-              className={`spot-item relative flex w-[300px] shrink-0 snap-start flex-col gap-4 rounded-[24px] p-6 md:w-[340px] md:p-7 ${
+              className={`spot-item relative flex w-[300px] shrink-0 snap-center md:snap-start flex-col gap-4 rounded-[24px] p-6 md:w-[340px] md:p-7 ${
                 featured
                   ? 'border border-[#CFA660]/60 bg-gradient-to-b from-[#211912] to-[#110D08] text-[#FAF2E4] shadow-[0_20px_46px_rgba(16,11,6,0.34)]'
                   : 'border border-[#A98443]/30 bg-[#FFFBF4] text-[#18120C] shadow-[0_12px_30px_rgba(74,52,26,0.1)]'
