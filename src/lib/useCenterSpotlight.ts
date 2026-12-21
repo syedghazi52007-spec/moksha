@@ -5,7 +5,7 @@ import { useEffect, type RefObject } from 'react';
 /**
  * Automatically lifts & spotlights whichever .spot-item card is closest to
  * the horizontal center of a scrollable shelf on mobile/touch viewports.
- * Runs via requestAnimationFrame with direct class toggles (zero React re-renders).
+ * Also supports desktop keyboard ArrowLeft / ArrowRight when hovering a shelf.
  */
 export function useCenterSpotlight(scrollerRef: RefObject<HTMLDivElement | null>, depsKey: string | number) {
   useEffect(() => {
@@ -13,6 +13,7 @@ export function useCenterSpotlight(scrollerRef: RefObject<HTMLDivElement | null>
     if (!el) return;
 
     let rafId = 0;
+    let isHovered = false;
 
     const isMobileLike = () =>
       typeof window !== 'undefined' &&
@@ -61,49 +62,81 @@ export function useCenterSpotlight(scrollerRef: RefObject<HTMLDivElement | null>
       if (!rafId) rafId = window.requestAnimationFrame(applySpotlight);
     };
 
-    // Initial center snap + spotlight on mobile
+    const onEnter = () => { isHovered = true; };
+    const onLeave = () => { isHovered = false; };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!isHovered) return;
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        stepShelfCard(el, 1);
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        stepShelfCard(el, -1);
+      }
+    };
+
     applySpotlight();
     const initTimer = window.setTimeout(applySpotlight, 80);
 
     el.addEventListener('scroll', schedule, { passive: true });
+    el.addEventListener('mouseenter', onEnter);
+    el.addEventListener('mouseleave', onLeave);
     window.addEventListener('resize', schedule, { passive: true });
+    window.addEventListener('keydown', onKeyDown);
 
     return () => {
       window.clearTimeout(initTimer);
       if (rafId) window.cancelAnimationFrame(rafId);
       el.removeEventListener('scroll', schedule);
+      el.removeEventListener('mouseenter', onEnter);
+      el.removeEventListener('mouseleave', onLeave);
       window.removeEventListener('resize', schedule);
+      window.removeEventListener('keydown', onKeyDown);
     };
   }, [scrollerRef, depsKey]);
 }
 
 export function stepShelfCard(el: HTMLDivElement | null, dir: -1 | 1, fallbackPx = 320) {
   if (!el) return;
-  const isMobile = typeof window !== 'undefined' && window.innerWidth < 768;
-  if (!isMobile) {
+  const cards = Array.from(el.querySelectorAll<HTMLElement>('.spot-item'));
+  if (!cards.length) {
     el.scrollBy({ left: dir * fallbackPx, behavior: 'smooth' });
     return;
   }
 
-  const cards = Array.from(el.querySelectorAll<HTMLElement>('.spot-item'));
-  if (!cards.length) return;
-
+  const isMobile = typeof window !== 'undefined' && window.innerWidth < 768;
   const containerRect = el.getBoundingClientRect();
-  const centerX = containerRect.left + containerRect.width / 2;
 
-  let currentIdx = 0;
-  let bestDist = Number.POSITIVE_INFINITY;
-  cards.forEach((card, idx) => {
-    const r = card.getBoundingClientRect();
-    const dist = Math.abs(r.left + r.width / 2 - centerX);
-    if (dist < bestDist) {
-      bestDist = dist;
-      currentIdx = idx;
-    }
-  });
+  if (isMobile) {
+    const centerX = containerRect.left + containerRect.width / 2;
+    let currentIdx = 0;
+    let bestDist = Number.POSITIVE_INFINITY;
+    cards.forEach((card, idx) => {
+      const r = card.getBoundingClientRect();
+      const dist = Math.abs(r.left + r.width / 2 - centerX);
+      if (dist < bestDist) {
+        bestDist = dist;
+        currentIdx = idx;
+      }
+    });
+    const targetIdx = Math.max(0, Math.min(cards.length - 1, currentIdx + dir));
+    const target = cards[targetIdx];
+    const targetLeft = target.offsetLeft - (el.clientWidth - target.offsetWidth) / 2;
+    el.scrollTo({ left: Math.max(0, targetLeft), behavior: 'smooth' });
+    return;
+  }
 
-  const targetIdx = Math.max(0, Math.min(cards.length - 1, currentIdx + dir));
-  const target = cards[targetIdx];
-  const targetLeft = target.offsetLeft - (el.clientWidth - target.offsetWidth) / 2;
-  el.scrollTo({ left: Math.max(0, targetLeft), behavior: 'smooth' });
+  // Desktop: step by exactly one card width + gap so arrow buttons/keys shift smoothly card-by-card
+  let stepPx = fallbackPx;
+  if (cards.length >= 2) {
+    const diff = cards[1].offsetLeft - cards[0].offsetLeft;
+    if (diff > 100) stepPx = diff;
+  } else {
+    stepPx = cards[0].offsetWidth + 20;
+  }
+  const maxScroll = Math.max(0, el.scrollWidth - el.clientWidth);
+  const nextLeft = Math.max(0, Math.min(maxScroll, el.scrollLeft + dir * stepPx));
+  el.scrollTo({ left: nextLeft, behavior: 'smooth' });
 }

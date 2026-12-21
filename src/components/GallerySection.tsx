@@ -61,7 +61,7 @@ export default function GallerySection({ items }: { items: GalleryItem[] }) {
 
       <div
         ref={scrollerRef}
-        className="spotlight-group no-scrollbar mx-auto flex max-w-[1440px] gap-4 overflow-x-auto px-[calc(50%-125px)] pb-10 pt-6 snap-x snap-mandatory md:px-14 md:pb-8 md:pt-4"
+        className="spotlight-group no-scrollbar mx-auto flex max-w-[1440px] gap-4 overflow-x-auto -mt-4 px-[calc(50%-125px)] pb-14 pt-12 snap-x snap-mandatory md:px-14 md:pb-14 md:pt-12"
       >
         {items.map((g) => (
           <button

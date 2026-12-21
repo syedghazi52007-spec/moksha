@@ -65,7 +65,7 @@ export default function BridalPackages({ packages, selectedPackageIds = [], onSe
       {/* Horizontal Scroll Track — handles 3 or 30 custom packages seamlessly */}
       <div
         ref={scrollerRef}
-        className="spotlight-group no-scrollbar mx-auto flex max-w-[1380px] gap-5 overflow-x-auto px-[calc(50%-150px)] pb-10 pt-7 snap-x snap-mandatory md:px-14 md:pb-8 md:pt-5"
+        className="spotlight-group no-scrollbar mx-auto flex max-w-[1380px] gap-5 overflow-x-auto -mt-4 px-[calc(50%-150px)] pb-14 pt-12 snap-x snap-mandatory md:px-14 md:pb-14 md:pt-12"
       >
         {packages.map((p, idx) => {
           const featured = idx === 0;

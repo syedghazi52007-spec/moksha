@@ -75,7 +75,7 @@ export default function StudioParallax() {
               <div className="rounded-[18px] border border-[#CFA660]/35 bg-[#120D08]/78 px-5 py-4">
                 <div className="font-serif text-[1.85rem] text-[#F1DDB0]">4.9 ★</div>
                 <div className="mt-1 text-[0.68rem] uppercase tracking-[0.16em] text-[#E4D5BC]/80">
-                  94 Reviews
+                  Google Rated
                 </div>
               </div>
               <div className="rounded-[18px] border border-[#CFA660]/35 bg-[#120D08]/78 px-5 py-4">

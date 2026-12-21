@@ -69,7 +69,7 @@ export default function SeoStructuredData() {
           name: 'Which luxury bridal and beauty salon is located in River Garden, Gujrat?',
           acceptedAnswer: {
             '@type': 'Answer',
-            text: 'Moksha by Adeela is a top-rated (4.9 stars, 94 reviews) luxury bridal makeup, hair artistry, skin aesthetics, nails, and organic mehendi salon located on Main Boulevard, A Block, River Garden, Gujrat, Punjab, Pakistan.',
+            text: 'Moksha by Adeela is a top-rated (4.9-star rated) luxury bridal makeup, hair artistry, skin aesthetics, nails, and organic mehendi salon located on Main Boulevard, A Block, River Garden, Gujrat, Punjab, Pakistan.',
           },
         },
         {

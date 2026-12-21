@@ -32,7 +32,7 @@ export default function LocationReviewsSection({ google }: { google: GoogleInfo 
                   ))}
                 </div>
                 <div className="mt-1 text-[0.82rem] text-[#5C4936]">
-                  Based on <strong>{google.review_count} verified Google reviews</strong>
+                  Verified <strong>Google rating</strong>
                 </div>
               </div>
             </div>

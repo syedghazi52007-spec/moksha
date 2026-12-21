@@ -169,7 +169,7 @@ export default function ScrollShelf({
       {/* Natural horizontal shelf + dramatic zero-lag spotlight pop on hover */}
       <div
         ref={scrollerRef}
-        className="spotlight-group no-scrollbar mx-auto flex max-w-[1440px] gap-5 overflow-x-auto px-[calc(50%-134px)] pb-12 pt-8 snap-x snap-mandatory md:px-14 md:pb-10 md:pt-6"
+        className="spotlight-group no-scrollbar mx-auto flex max-w-[1440px] gap-5 overflow-x-auto -mt-4 px-[calc(50%-134px)] pb-14 pt-12 snap-x snap-mandatory md:px-14 md:pb-14 md:pt-12"
       >
         {shownServices?.map((s) => {
           const active = selectedServiceIds.includes(s.id);
