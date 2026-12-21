@@ -33,9 +33,12 @@ export const metadata: Metadata = {
   icons: {
     icon: [
       { url: '/favicon.ico', sizes: 'any' },
+      { url: '/favicon-96x96.png', sizes: '96x96', type: 'image/png' },
+      { url: '/favicon-48x48.png', sizes: '48x48', type: 'image/png' },
       { url: '/favicon-32x32.png', sizes: '32x32', type: 'image/png' },
       { url: '/favicon-16x16.png', sizes: '16x16', type: 'image/png' },
     ],
+    shortcut: [{ url: '/favicon.ico' }],
     apple: [{ url: '/apple-touch-icon.png', sizes: '180x180', type: 'image/png' }],
   },
   manifest: '/manifest.json',
@@ -47,13 +50,13 @@ export const metadata: Metadata = {
     title: 'Moksha by Adeela — Luxury Bridal & Beauty Salon in Gujrat',
     description:
       'Bridal & party makeup, hair styling, skin aesthetics, nails, and organic mehendi in River Garden, Gujrat. Book online & track your live token.',
-    images: [{ url: '/og-image.jpg', width: 1200, height: 630, alt: 'Moksha by Adeela — Gujrat' }],
+    images: [{ url: '/og-image.jpg?v=2', width: 1200, height: 630, type: 'image/jpeg', alt: 'Moksha by Adeela Logo' }],
   },
   twitter: {
     card: 'summary_large_image',
     title: 'Moksha by Adeela — Luxury Salon in Gujrat',
     description: 'Bridal makeup, hair, aesthetics, nails & live token tracking in River Garden, Gujrat.',
-    images: ['/og-image.jpg'],
+    images: ['/og-image.jpg?v=2'],
   },
   robots: {
     index: true,

@@ -13,7 +13,8 @@ export default function SeoStructuredData() {
       '@context': 'https://schema.org',
       '@type': 'BeautySalon',
       name: 'Moksha by Adeela',
-      image: `${siteUrl}/og-image.jpg`,
+      logo: `${siteUrl}/icon-512.png`,
+      image: `${siteUrl}/og-image.jpg?v=2`,
       description:
         'Luxury bridal makeup, hair artistry, skin aesthetics, nails, and organic mehendi salon in River Garden, Gujrat.',
       url: siteUrl,

@@ -6,7 +6,16 @@ export default function Footer() {
     <footer className="border-t border-[#CFA660]/20 bg-[#0D0906] px-5 pb-14 pt-12 text-[#E6D7BE]/75 md:px-16">
       <div className="mx-auto grid max-w-[1260px] grid-cols-1 gap-7 sm:grid-cols-2 md:grid-cols-4">
         <div>
-          <div className="font-serif text-[1.85rem] tracking-[0.06em] text-[#FFF8EA] md:text-[2rem]">{SALON_NAME}</div>
+          <div className="flex items-center gap-3">
+            <img
+              src="/favicon-96x96.png"
+              alt="Moksha by Adeela logo"
+              width={36}
+              height={36}
+              className="h-9 w-9 rounded-full border border-[#CFA660]/40 object-cover"
+            />
+            <div className="font-serif text-[1.75rem] tracking-[0.06em] text-[#FFF8EA] md:text-[1.95rem]">{SALON_NAME}</div>
+          </div>
           <p className="mt-2.5 text-[0.84rem] leading-relaxed">
             {SALON_ADDRESS}. Where beauty meets elegance.
           </p>

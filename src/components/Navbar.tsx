@@ -29,8 +29,17 @@ export default function Navbar({ cartCount, onOpenCart, onBookNow }: NavbarProps
       }`}
       style={{ backdropFilter: 'blur(22px) saturate(145%)' }}
     >
-      <Link href="/" className="flex items-baseline gap-2 font-serif text-[1.42rem] uppercase tracking-[0.08em] text-white">
-        Moksha <span className="font-sans text-[0.6rem] tracking-[0.2em] text-gold">by Adeela</span>
+      <Link href="/" className="flex items-center gap-2.5 text-white">
+        <img
+          src="/favicon-96x96.png"
+          alt="Moksha by Adeela logo"
+          width={28}
+          height={28}
+          className="h-7 w-7 rounded-full border border-gold/40 object-cover"
+        />
+        <span className="flex items-baseline gap-2 font-serif text-[1.38rem] uppercase tracking-[0.08em]">
+          Moksha <span className="font-sans text-[0.6rem] tracking-[0.2em] text-gold">by Adeela</span>
+        </span>
       </Link>
 
       <div className="hidden items-center gap-5 md:flex">
