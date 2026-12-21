@@ -1,4 +1,6 @@
-import { formatPKR, isTuesdayPKT, json, normalizePKPhone, SEED_BOOKINGS, SEED_SERVICES, waLink } from '../_lib/helpers.js';
+import { formatPKR, getTodayPKT, isTuesdayPKT, json, normalizePKPhone, SEED_BOOKINGS, SEED_SERVICES, waLink } from '../_lib/helpers.js';
+
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 export async function onRequestPost({ request, env }) {
   try {
@@ -7,13 +9,39 @@ export async function onRequestPost({ request, env }) {
     const client_phone = normalizePKPhone(body.client_phone);
     const booking_date = String(body.booking_date || '').trim();
     const preferred_artist = String(body.preferred_artist || 'Any Senior Artist').trim();
-    const serviceIds = Array.isArray(body.service_ids) ? body.service_ids.map(Number) : [];
+    const serviceIds = Array.isArray(body.service_ids) ? body.service_ids.map(Number).filter(Number.isFinite) : [];
 
-    if (!client_name || client_phone.length < 10 || !booking_date) {
-      return json({ error: 'Name, valid WhatsApp phone, and date are required.' }, 400);
+    if (!client_name || client_phone.length < 10 || !DATE_RE.test(booking_date)) {
+      return json({ error: 'Name, valid WhatsApp phone, and valid date are required.' }, 400);
     }
-    if (isTuesdayPKT(booking_date)) {
+
+    const todayPKT = getTodayPKT();
+    if (booking_date < todayPKT) {
+      return json({ error: 'Cannot book a past date. Please choose today or a future date.' }, 400);
+    }
+
+    let closedWeekday = 2;
+    let holidayReason = null;
+    if (env?.DB) {
+      try {
+        const setting = await env.DB.prepare("SELECT value FROM settings WHERE key = 'closed_weekday'").first();
+        if (setting && setting.value !== undefined && setting.value !== null && setting.value !== '') {
+          closedWeekday = Number(setting.value);
+        }
+      } catch {}
+      try {
+        const hol = await env.DB.prepare('SELECT reason FROM holidays WHERE date = ?').bind(booking_date).first();
+        if (hol) holidayReason = hol.reason || 'Studio Holiday';
+      } catch {}
+    }
+
+    const weekday = new Date(`${booking_date}T12:00:00+05:00`).getDay();
+    const isWeeklyOff = closedWeekday >= 0 && closedWeekday <= 6 ? weekday === closedWeekday : isTuesdayPKT(booking_date);
+    if (isWeeklyOff) {
       return json({ error: 'Closed on Tuesdays. Please choose Wed–Mon.' }, 400);
+    }
+    if (holidayReason) {
+      return json({ error: `Studio closed for ${holidayReason}. Please choose another date.` }, 400);
     }
     if (!serviceIds.length) {
       return json({ error: 'Please select at least 1 service.' }, 400);
@@ -34,25 +62,36 @@ export async function onRequestPost({ request, env }) {
     const total_duration_min = picked.reduce((a, b) => a + Number(b.duration_min), 0);
     const discount_pkr = picked.length >= 3 ? Math.round(subtotal_pkr * 0.1) : 0;
     const total_pkr = subtotal_pkr - discount_pkr;
-
-    let sameDayCount = SEED_BOOKINGS.filter((b) => b.booking_date === booking_date).length;
-    if (env?.DB) {
-      try {
-        const c = await env.DB.prepare('SELECT COUNT(*) as cnt FROM bookings WHERE booking_date = ?').bind(booking_date).first();
-        sameDayCount = Number(c?.cnt || 0);
-      } catch {}
-    }
-
-    const token_code = `MK-${booking_date.replace(/-/g, '')}-${String(sameDayCount + 1).padStart(3, '0')}`;
     const notes = picked.map((s) => s.name).join(', ');
 
+    let token_code = '';
     if (env?.DB) {
-      try {
-        await env.DB.prepare(
-          `INSERT INTO bookings (token_code, client_phone, client_name, source, booking_date, preferred_artist, status, total_duration_min, subtotal_pkr, discount_pkr, total_pkr, notes)
-           VALUES (?, ?, ?, 'online', ?, ?, 'pending', ?, ?, ?, ?, ?)`
-        ).bind(token_code, client_phone, client_name, booking_date, preferred_artist, total_duration_min, subtotal_pkr, discount_pkr, total_pkr, notes).run();
-      } catch {}
+      let inserted = false;
+      let lastErr = null;
+      const baseDate = booking_date.replace(/-/g, '');
+      const countRow = await env.DB.prepare('SELECT COUNT(*) as cnt FROM bookings WHERE booking_date = ?').bind(booking_date).first();
+      let seq = Number(countRow?.cnt || 0) + 1;
+
+      for (let attempt = 0; attempt < 5; attempt++) {
+        token_code = `MK-${baseDate}-${String(seq + attempt).padStart(3, '0')}`;
+        try {
+          await env.DB.prepare(
+            `INSERT INTO bookings (token_code, client_phone, client_name, source, booking_date, preferred_artist, status, total_duration_min, subtotal_pkr, discount_pkr, total_pkr, notes)
+             VALUES (?, ?, ?, 'online', ?, ?, 'pending', ?, ?, ?, ?, ?)`
+          ).bind(token_code, client_phone, client_name, booking_date, preferred_artist, total_duration_min, subtotal_pkr, discount_pkr, total_pkr, notes).run();
+          inserted = true;
+          break;
+        } catch (err) {
+          lastErr = err;
+          if (!String(err?.message || '').toLowerCase().includes('unique')) break;
+        }
+      }
+      if (!inserted) {
+        return json({ error: 'Could not save booking right now. Please try again.' }, 500);
+      }
+    } else {
+      const sameDayCount = SEED_BOOKINGS.filter((b) => b.booking_date === booking_date).length;
+      token_code = `MK-${booking_date.replace(/-/g, '')}-${String(sameDayCount + 1).padStart(3, '0')}`;
     }
 
     const whatsapp_url = waLink(

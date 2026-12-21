@@ -124,7 +124,7 @@ export default function HeroPortal({ onBookNow }: HeroPortalProps) {
             preload="metadata"
             poster="/assets/hero_poster.jpg"
             className="h-full w-full object-cover"
-            style={{ objectPosition: 'center 26%' }}
+            style={{ objectPosition: 'center 14%' }}
           >
             <source src="/assets/hero_1080p.mp4" type="video/mp4" />
           </video>
@@ -141,17 +141,17 @@ export default function HeroPortal({ onBookNow }: HeroPortalProps) {
           className="pointer-events-none absolute inset-0 z-[3] hidden md:block"
           style={{
             background:
-              'linear-gradient(to bottom, rgba(10,8,6,0.28) 0%, transparent 16%, transparent 66%, rgba(10,8,6,0.62) 92%, rgba(10,8,6,0.88) 100%)',
+              'linear-gradient(to bottom, rgba(10,8,6,0.28) 0%, transparent 16%, transparent 62%, rgba(10,8,6,0.72) 86%, rgba(10,8,6,0.95) 100%)',
           }}
         />
 
         {/* ================= HERO FOREGROUND (MOBILE STACK + DESKTOP OVERLAY) ================= */}
         <div
           ref={embedRef}
-          className="absolute inset-0 z-[4] flex flex-col items-center justify-between pt-[74px] pb-6 text-center md:justify-end md:px-5 md:pt-0 md:pb-12 will-change-transform"
+          className="absolute inset-0 z-[4] flex flex-col items-center justify-between pt-[64px] pb-5 text-center md:justify-end md:px-5 md:pt-0 md:pb-7 will-change-transform"
         >
           {/* Mobile-only crisp full 16:9 video frame seamlessly melted top & bottom (zero awkward black gap!) */}
-          <div className="relative flex w-full flex-1 flex-col items-center justify-center md:hidden">
+          <div className="relative flex w-full flex-1 flex-col items-center justify-end pb-3 md:hidden">
             <div className="relative w-full overflow-hidden">
               <video
                 autoPlay
@@ -196,7 +196,7 @@ export default function HeroPortal({ onBookNow }: HeroPortalProps) {
             <div className="mb-1.5 text-[0.68rem] font-medium uppercase tracking-[0.28em] text-[#EBD39A] md:mb-2 md:text-[0.72rem]">
               River Garden · Gujrat
             </div>
-            <h1 className="font-serif text-[clamp(2.4rem,9.2vw,5.15rem)] font-normal leading-[0.98] tracking-[0.04em] text-[#FFF8EA]">
+            <h1 className="font-serif text-[clamp(2.35rem,8.4vw,4.35rem)] font-normal leading-[0.98] tracking-[0.04em] text-[#FFF8EA]">
               Moksha by Adeela
             </h1>
             <p className="mx-auto mb-5 mt-2 max-w-[460px] text-[clamp(0.9rem,1.3vw,1.06rem)] font-light text-[#F4EAD5]/95 md:mb-5 md:mt-2.5">
