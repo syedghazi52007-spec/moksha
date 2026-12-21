@@ -55,10 +55,6 @@ export default function BookingBuilder({
   const [preferredSlot, setPreferredSlot] = useState('No Preference');
 
   useEffect(() => {
-    if (formOpen && hasAny) setModalOpen(true);
-  }, [formOpen, hasAny]);
-
-  useEffect(() => {
     fetch(`/api/availability?date=${encodeURIComponent(date)}`)
       .then((r) => r.json())
       .then(setAvail)
@@ -81,6 +77,10 @@ export default function BookingBuilder({
   const discount = pickedSvcs.length >= 3 ? Math.round(svcSubtotal * 0.1) : 0;
   const total = pkgSubtotal + svcSubtotal - discount;
   const hasAny = pickedPkgs.length > 0 || pickedSvcs.length > 0;
+
+  useEffect(() => {
+    if (formOpen && hasAny) setModalOpen(true);
+  }, [formOpen, hasAny]);
 
   async function handleSubmit() {
     setErr('');
