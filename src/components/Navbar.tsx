@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Menu, Moon, ShoppingBag, Sun, X } from 'lucide-react';
+import { Menu, Moon, ShoppingBag, Sun, User, X } from 'lucide-react';
 
 interface NavbarProps {
   cartCount: number;
@@ -83,6 +83,14 @@ export default function Navbar({ cartCount, onOpenCart, onBookNow }: NavbarProps
         </div>
 
         <div className="flex shrink-0 items-center gap-1.5 md:gap-2.5">
+          <Link
+            href="/my-bookings"
+            aria-label="My Bookings & Account"
+            title="My Bookings"
+            className="flex h-9 w-9 items-center justify-center rounded-full border border-white/25 bg-white/10 text-[#EBD39A] transition hover:border-gold hover:bg-white/20"
+          >
+            <User className="h-4 w-4" />
+          </Link>
           <button
             type="button"
             onClick={toggleTheme}

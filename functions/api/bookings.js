@@ -1,4 +1,6 @@
 import { checkRateLimit, checkSpamShield, getIdempotentResult, looksLikeSpam, sanitizeText, saveIdempotentResult } from '../_lib/security.js';
+import { ensureCustomerTables, getAuthedCustomer } from '../_lib/customerAuth.js';
+import { getSubscriptionState } from '../_lib/subscription.js';
 import { bumpDataVersion, formatDateDMY, formatPKR, getTodayPKT, isTuesdayPKT, json, normalizePKPhone, SEED_BOOKINGS, SEED_PACKAGES, SEED_SERVICES, waLink } from '../_lib/helpers.js';
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -18,6 +20,29 @@ function daysBetweenPKT(fromDate, toDate) {
 
 export async function onRequestPost({ request, env }) {
   try {
+    await ensureCustomerTables(env);
+    const subState = await getSubscriptionState(env);
+    if (!subState.bookings_allowed) {
+      return json(
+        {
+          error: 'Online booking is temporarily paused while this salon renews its subscription. Please contact the studio on WhatsApp.',
+          code: 'SUBSCRIPTION_EXPIRED',
+        },
+        402
+      );
+    }
+
+    const authedCustomer = await getAuthedCustomer(request, env);
+    if (subState.require_login_to_book && !authedCustomer) {
+      return json(
+        {
+          error: 'Please sign in with your verified email or Google account before requesting a booking token.',
+          code: 'LOGIN_REQUIRED',
+        },
+        401
+      );
+    }
+
     const ipLimited = await checkRateLimit(env, request, 'booking_ip', 25, 600);
     if (ipLimited) return ipLimited;
 
@@ -201,9 +226,9 @@ export async function onRequestPost({ request, env }) {
         token_code = `MK-${baseDate}-${String(seq + attempt).padStart(3, '0')}`;
         try {
           await env.DB.prepare(
-            `INSERT INTO bookings (token_code, client_phone, client_name, source, booking_date, package_id, preferred_artist, status, total_duration_min, subtotal_pkr, discount_pkr, total_pkr, notes)
-             VALUES (?, ?, ?, 'online', ?, ?, ?, 'pending', ?, ?, ?, ?, ?)`
-          ).bind(token_code, client_phone, client_name, booking_date, primaryPackageId, preferred_artist, total_duration_min, subtotal_pkr, discount_pkr, total_pkr, notes).run();
+            `INSERT INTO bookings (token_code, client_phone, client_name, customer_email, source, booking_date, package_id, preferred_artist, status, total_duration_min, subtotal_pkr, discount_pkr, total_pkr, notes)
+             VALUES (?, ?, ?, ?, 'online', ?, ?, ?, 'pending', ?, ?, ?, ?, ?)`
+          ).bind(token_code, client_phone, client_name, authedCustomer?.email || '', booking_date, primaryPackageId, preferred_artist, total_duration_min, subtotal_pkr, discount_pkr, total_pkr, notes).run();
           inserted = true;
           break;
         } catch (err) {
