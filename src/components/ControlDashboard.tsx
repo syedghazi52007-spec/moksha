@@ -153,7 +153,7 @@ export default function ControlDashboard() {
   const [loginErr, setLoginErr] = useState('');
   const [lockSeconds, setLockSeconds] = useState(0);
   const [loginLoading, setLoginLoading] = useState(false);
-  const [tab, setTab] = useState<Tab>('overview');
+  const [tab, setTab] = useState<Tab>('schedule');
 
   const [bookings, setBookings] = useState<BookingRecord[]>([]);
   const [orders, setOrders] = useState<OrderRecord[]>([]);
@@ -1406,6 +1406,63 @@ export default function ControlDashboard() {
 
           {tab === 'queue' && (
             <div className="space-y-4">
+              {/* Always-open Pending Requests section at top of Live Queue (ALL dates) */}
+              {(() => {
+                const pendingAll = bookings
+                  .filter((b) => b.status === 'pending')
+                  .sort((a, b) => (a.booking_date || '').localeCompare(b.booking_date || ''));
+                if (!pendingAll.length) return null;
+                return (
+                  <div className="mb-5 rounded-2xl border border-amber-300 bg-amber-50/75 p-4 shadow-sm">
+                    <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <span className="h-2.5 w-2.5 rounded-full bg-amber-500 animate-pulse" />
+                        <h3 className="font-serif text-[1.15rem] font-semibold text-amber-950">
+                          Pending Requests ({pendingAll.length}) — Action Needed
+                        </h3>
+                      </div>
+                      <span className="text-[0.72rem] text-amber-800">All dates · Always open on top</span>
+                    </div>
+                    <div className="space-y-2">
+                      {pendingAll.map((pb) => (
+                        <div
+                          key={`pend-${pb.id}`}
+                          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-white px-4 py-3"
+                        >
+                          <div>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="font-mono text-xs font-bold text-[#18120C]">{pb.token_code}</span>
+                              <span className="text-sm font-semibold text-[#18120C]">{pb.client_name}</span>
+                              <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[0.65rem] font-semibold text-amber-900">
+                                {formatDateDMY(pb.booking_date)}
+                              </span>
+                            </div>
+                            <div className="mt-0.5 text-[0.74rem] text-slate-600">
+                              {pb.client_phone || 'No phone'} · <strong>{formatPKR(pb.total_pkr)}</strong>
+                            </div>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => updateBookingStatus(pb.id, 'confirmed')}
+                              className="rounded-lg bg-emerald-700 px-3 py-1.5 text-[0.72rem] font-semibold text-white hover:bg-emerald-800"
+                            >
+                              Accept
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => openBookingModal(pb, false)}
+                              className="rounded-lg border border-[#18120C]/20 bg-[#FAF5EB] px-3 py-1.5 text-[0.72rem] font-semibold text-[#18120C]"
+                            >
+                              View / Allot Slot
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })()}
               <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
                 <div>
                   <h2 className="font-serif text-[1.55rem] text-[#18120C]">Live Queue</h2>

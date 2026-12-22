@@ -121,8 +121,10 @@ export default function MyBookingsPage() {
                 </div>
               </div>
             ) : (
-              <div className="space-y-3">
-                {bookings.map((b) => (
+              (() => {
+                const activeList = bookings.filter((b) => ['pending', 'confirmed', 'accepted', 'in_progress', 'allotted'].includes(String(b.status).toLowerCase()));
+                const pastList = bookings.filter((b) => !['pending', 'confirmed', 'accepted', 'in_progress', 'allotted'].includes(String(b.status).toLowerCase()));
+                const renderRow = (b: BookingRow) => (
                   <div key={b.token_code} className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#CFA660]/25 bg-white p-5 shadow-sm">
                     <div>
                       <div className="font-mono text-[0.95rem] font-bold text-[#18120C]">{b.token_code}</div>
@@ -133,7 +135,13 @@ export default function MyBookingsPage() {
                     </div>
                     <div className="flex items-center gap-3">
                       <strong className="text-[0.95rem]">{formatPKR(b.total_pkr)}</strong>
-                      <span className="rounded-full bg-[#EFE6D4] px-3 py-1 text-[0.68rem] font-semibold uppercase tracking-[0.08em] text-[#52402F]">
+                      <span className={`rounded-full px-3 py-1 text-[0.68rem] font-semibold uppercase tracking-[0.08em] ${
+                        String(b.status).toLowerCase() === 'pending'
+                          ? 'bg-amber-100 text-amber-800'
+                          : ['confirmed', 'accepted', 'allotted', 'in_progress'].includes(String(b.status).toLowerCase())
+                            ? 'bg-emerald-100 text-emerald-800'
+                            : 'bg-[#EFE6D4] text-[#52402F]'
+                      }`}>
                         {b.status}
                       </span>
                       <Link
@@ -144,8 +152,28 @@ export default function MyBookingsPage() {
                       </Link>
                     </div>
                   </div>
-                ))}
-              </div>
+                );
+                return (
+                  <div className="space-y-6">
+                    {activeList.length > 0 && (
+                      <div>
+                        <h2 className="mb-3 font-serif text-[1.25rem] text-[#18120C]">
+                          Pending &amp; Active Bookings ({activeList.length})
+                        </h2>
+                        <div className="space-y-3">{activeList.map(renderRow)}</div>
+                      </div>
+                    )}
+                    {pastList.length > 0 && (
+                      <div>
+                        <h2 className="mb-3 font-serif text-[1.25rem] text-[#52402F]">
+                          Completed &amp; Past History ({pastList.length})
+                        </h2>
+                        <div className="space-y-3">{pastList.map(renderRow)}</div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()
             )}
           </div>
         )}

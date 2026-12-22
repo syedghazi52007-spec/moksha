@@ -200,9 +200,11 @@ export async function onRequestPost({ request, env }) {
 
           await env.DB.prepare(
             `UPDATE bookings
-             SET subtotal_pkr = ?, discount_pkr = ?, total_pkr = ?, total_duration_min = ?, notes = ?, updated_at = datetime('now')
+             SET subtotal_pkr = ?, discount_pkr = ?, total_pkr = ?, total_duration_min = ?, notes = ?,
+                 customer_email = CASE WHEN ? != '' THEN ? ELSE customer_email END,
+                 updated_at = datetime('now')
              WHERE id = ?`
-          ).bind(finalSubtotal, finalDiscount, finalTotal, finalDuration, finalNotes, existingPending.id).run();
+          ).bind(finalSubtotal, finalDiscount, finalTotal, finalDuration, finalNotes, authedCustomer?.email || '', authedCustomer?.email || '', existingPending.id).run();
         }
       } catch {}
     }
