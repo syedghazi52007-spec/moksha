@@ -8,7 +8,7 @@ declare global {
     google?: {
       accounts?: {
         id?: {
-          initialize: (opts: { client_id: string; callback: (resp: { credential?: string }) => void }) => void;
+          initialize: (opts: { client_id: string; ux_mode?: string; auto_select?: boolean; callback: (resp: { credential?: string }) => void }) => void;
           renderButton: (el: HTMLElement, opts: Record<string, unknown>) => void;
         };
       };
@@ -52,6 +52,8 @@ export default function CustomerAuthModal({ open, onClose, onAuthed }: Props) {
       target.innerHTML = '';
       window.google.accounts.id.initialize({
         client_id: googleClientId,
+        ux_mode: 'popup',
+        auto_select: false,
         callback: async (resp) => {
           if (!resp?.credential) return;
           setLoading(true);
