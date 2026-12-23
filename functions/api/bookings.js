@@ -240,7 +240,7 @@ export async function onRequestPost({ request, env }) {
       if (!inserted) {
         return json({ error: 'Could not save booking right now. Please try again.' }, 500);
       }
-    } else {
+    } else if (!env?.DB) {
       const sameDayCount = SEED_BOOKINGS.filter((b) => b.booking_date === booking_date).length;
       token_code = `MK-${booking_date.replace(/-/g, '')}-${String(sameDayCount + 1).padStart(3, '0')}`;
     }
