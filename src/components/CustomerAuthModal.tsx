@@ -316,9 +316,7 @@ export default function CustomerAuthModal({ open, onClose, onAuthed }: Props) {
               placeholder="Email Address"
               className="flex-1 rounded-xl border border-[#CFA660]/40 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-[#7D5B2B]"
             />
-            )}
-
-          {mode !== 'login' && mode !== 'complete_phone' && (
+            {mode !== 'login' && (
               <button
                 type="button"
                 disabled={loading}
@@ -329,8 +327,9 @@ export default function CustomerAuthModal({ open, onClose, onAuthed }: Props) {
               </button>
             )}
           </div>
+          )}
 
-          {mode !== 'login' && (
+          {mode !== 'login' && mode !== 'complete_phone' && (
             <input
               value={otp}
               onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
