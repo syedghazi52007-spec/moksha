@@ -69,6 +69,7 @@ export default function BookingBuilder({
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [guestMode, setGuestMode] = useState(false);
   const [payingOnline, setPayingOnline] = useState(false);
+  const [preferredPayMode, setPreferredPayMode] = useState<'counter' | 'online'>('counter');
   const [payErr, setPayErr] = useState('');
 
   async function startSafepayPayment(tokenCode: string) {
@@ -985,13 +986,49 @@ export default function BookingBuilder({
                       >
                         Back to Services
                       </button>
-                      <button
+                                          <div className="mt-3 rounded-xl border border-[#DFD8CA] bg-[#FBF9F4] p-3">
+                      <div className="mb-2 text-[0.72rem] font-semibold text-[#18120C]">
+                        Choose Payment Option (before token is issued)
+                      </div>
+                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                        <button
+                          type="button"
+                          onClick={() => setPreferredPayMode('counter')}
+                          className={`rounded-lg border px-3 py-2 text-left text-[0.76rem] font-semibold transition ${
+                            preferredPayMode === 'counter'
+                              ? 'border-[#1D2327] bg-[#1D2327] text-white'
+                              : 'border-[#DCD6C8] bg-white text-[#3C434A] hover:bg-[#F5F2EB]'
+                          }`}
+                        >
+                          Pay at Salon Counter
+                          <span className="mt-0.5 block text-[0.68rem] font-normal opacity-80">
+                            Get token now, pay on arrival
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setPreferredPayMode('online')}
+                          className={`rounded-lg border px-3 py-2 text-left text-[0.76rem] font-semibold transition ${
+                            preferredPayMode === 'online'
+                              ? 'border-emerald-700 bg-emerald-700 text-white'
+                              : 'border-[#DCD6C8] bg-white text-[#3C434A] hover:bg-emerald-50'
+                          }`}
+                        >
+                          Pay Online (Safepay)
+                          <span className="mt-0.5 block text-[0.68rem] font-normal opacity-80">
+                            Card, JazzCash, EasyPaisa &amp; Raast
+                          </span>
+                        </button>
+                      </div>
+                    </div>
+
+<button
                         type="button"
                         onClick={handleSubmit}
                         disabled={submitting}
                         className="btn-dark w-full px-6 py-2.5 text-[0.78rem] sm:w-auto"
                       >
-                        {submitting ? 'Generating Token…' : 'Confirm & Request Token'}
+                        {submitting || payingOnline ? 'Processing…' : preferredPayMode === 'online' ? 'Proceed to Online Payment' : 'Confirm & Request Token'}
                       </button>
                     </div>
                   </>

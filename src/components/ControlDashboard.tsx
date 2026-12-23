@@ -155,6 +155,7 @@ export default function ControlDashboard() {
   const [lockSeconds, setLockSeconds] = useState(0);
   const [loginLoading, setLoginLoading] = useState(false);
   const [tab, setTab] = useState<Tab>('schedule');
+  const [paymentFilter, setPaymentFilter] = useState<'all' | 'paid' | 'pending'>('all');
 
   const [bookings, setBookings] = useState<BookingRecord[]>([]);
   const [orders, setOrders] = useState<OrderRecord[]>([]);
@@ -1188,7 +1189,7 @@ export default function ControlDashboard() {
       )}
 
       <div className="mx-auto flex max-w-[1360px] flex-col gap-5 p-4 sm:p-6 md:flex-row">
-        <aside className="flex flex-row gap-1.5 overflow-x-auto pb-1 md:w-[220px] md:shrink-0 md:flex-col md:pb-0">
+        <aside className="flex flex-row gap-1 overflow-x-auto rounded-lg bg-[#1D2327] p-2 shadow-sm md:w-[228px] md:shrink-0 md:flex-col md:self-start md:sticky md:top-4 md:p-2.5">
           {([
             ['overview', 'Overview & Logs'],
             ['schedule', 'Daily Schedule'],
@@ -1206,10 +1207,10 @@ export default function ControlDashboard() {
             <button
               key={k}
               onClick={() => setTab(k)}
-              className={`whitespace-nowrap rounded-lg px-3.5 py-2 text-left text-[0.82rem] transition ${
+              className={`whitespace-nowrap rounded-md px-3 py-2 text-left font-sans text-[0.82rem] transition ${
                 tab === k
-                  ? 'bg-[#18120C] font-semibold text-[#F1DDB0] shadow-sm'
-                  : 'border border-transparent text-[#524B41] hover:border-[#E5E1D8] hover:bg-white'
+                  ? 'bg-[#2C3338] font-semibold text-white border-l-4 border-[#C7A15E]'
+                  : 'border-l-4 border-transparent text-[#C3C4C7] hover:bg-[#2C3338]/70 hover:text-white'
               }`}
             >
               {label}
@@ -1604,7 +1605,7 @@ export default function ControlDashboard() {
                             </td>
                             <td className="px-4 py-3">
                               <span className={`inline-block rounded-full border px-2.5 py-0.5 text-[0.7rem] font-medium capitalize ${statusBadgeClass(b.status)}`}>
-                                {b.status.replace('_', ' ')}
+                                {b.status.replace('_', ' ')} · {String((b as unknown as { payment_status?: string }).payment_status || '') === 'paid' ? 'PAID ONLINE' : 'PAYMENT PENDING'}
                               </span>
                             </td>
                             <td className="px-4 py-3 text-right">

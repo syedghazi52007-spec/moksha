@@ -1,5 +1,6 @@
 import { checkRateLimit } from '../../_lib/security.js';
-import { getTodayPKT, json, SEED_BOOKINGS } from '../../_lib/helpers.js';
+import { bumpDataVersion, getTodayPKT, json, SEED_BOOKINGS } from '../../_lib/helpers.js';
+import { ensurePaymentTables, getSafepayBase } from '../../_lib/safepay.js';
 
 const TIME_RE = /^(\d{1,2}):(\d{2})$/;
 
@@ -55,7 +56,35 @@ export async function onRequestGet({ request, env }) {
   if (env?.DB) {
     try {
       // Indexed single-row lookup for ultra-low D1 read cost
+      await ensurePaymentTables(env);
       match = await env.DB.prepare('SELECT * FROM bookings WHERE token_code = ? LIMIT 1').bind(token).first();
+      // Authoritative server-to-server fallback check if customer just returned from Safepay
+      if (match && String(match.payment_status || '') !== 'paid' && match.safepay_tracker && env?.SAFEPAY_SECRET_KEY) {
+        try {
+          const base = getSafepayBase(env);
+          const vRes = await fetch(`${base}/reporter/api/v1/payments/${encodeURIComponent(match.safepay_tracker)}`, {
+            headers: { 'X-SFPY-MERCHANT-SECRET': String(env.SAFEPAY_SECRET_KEY).trim() },
+          });
+          if (vRes.ok) {
+            const vData = await vRes.json().catch(() => ({}));
+            const st = String(vData?.data?.tracker?.state || vData?.data?.state || '').toUpperCase();
+            if (st === 'TRACKER_ENDED') {
+              await env.DB.prepare(
+                `UPDATE bookings
+                 SET payment_status = 'paid',
+                     paid_amount = total_pkr,
+                     payment_method = 'safepay',
+                     paid_at = datetime('now'),
+                     status = CASE WHEN status = 'pending' THEN 'confirmed' ELSE status END,
+                     updated_at = datetime('now')
+                 WHERE id = ?`
+              ).bind(match.id).run();
+              await bumpDataVersion(env);
+              match = { ...match, payment_status: 'paid', paid_amount: match.total_pkr, payment_method: 'safepay', status: match.status === 'pending' ? 'confirmed' : match.status };
+            }
+          }
+        } catch {}
+      }
       if (match) {
         if (match.booking_date < cutoffDatePKT(3)) {
           return json({ found: false, expired: true });

@@ -4,14 +4,14 @@ import { ensurePaymentTables, getSafepayBase, getSafepayMode } from '../../../_l
 
 export async function onRequestPost({ request, env }) {
   try {
-    const limited = await checkRateLimit(env, request, 'safepay_init', 20, 600);
+    const limited = await checkRateLimit(env, request, 'safepay_init', 25, 600);
     if (limited) return limited;
 
     const apiKey = String(env?.SAFEPAY_API_KEY || '').trim();
     const secretKey = String(env?.SAFEPAY_SECRET_KEY || '').trim();
     if (!apiKey || !secretKey) {
       return json(
-        { error: 'Online payment gateway is not configured yet. Please pay at the salon counter.' },
+        { error: 'Online payment gateway keys are missing in Cloudflare environment variables.' },
         503
       );
     }
@@ -43,7 +43,7 @@ export async function onRequestPost({ request, env }) {
     const mode = getSafepayMode(env);
     const origin = new URL(request.url).origin;
 
-    // 1) Create Safepay payment session tracker
+    // 1) Official Safepay Express Checkout session setup (/order/payments/v3/)
     const sRes = await fetch(`${base}/order/payments/v3/`, {
       method: 'POST',
       headers: {
@@ -55,8 +55,9 @@ export async function onRequestPost({ request, env }) {
         intent: 'CYBERSOURCE',
         mode: 'payment',
         currency: 'PKR',
-        amount: totalPkr * 100, // smallest currency unit (paisa)
-        order_id: tokenCode,
+        amount: totalPkr * 100, // paisa (lowest denomination)
+        entry_mode: 'raw',
+        metadata: { order_id: tokenCode },
       }),
     });
 
@@ -64,53 +65,57 @@ export async function onRequestPost({ request, env }) {
     const tracker = sData?.data?.tracker?.token || sData?.data?.token || '';
     if (!sRes.ok || !tracker) {
       return json(
-        { error: 'Could not initialize Safepay checkout session. Please try again or pay at the counter.' },
+        { error: 'Safepay could not create a payment session. Please verify your Sandbox API & Secret keys.' },
         502
       );
     }
 
-    // 2) Create temporary client auth passport token
-    let tbt = '';
-    try {
-      const pRes = await fetch(`${base}/client/passport/v1/token`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-SFPY-MERCHANT-SECRET': secretKey,
-        },
-      });
-      const pData = await pRes.json().catch(() => ({}));
-      tbt = pData?.data || '';
-    } catch {}
+    // 2) Official temporary client auth Passport token (/client/passport/v1/token)
+    const pRes = await fetch(`${base}/client/passport/v1/token`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-SFPY-MERCHANT-SECRET': secretKey,
+      },
+    });
+    const pData = await pRes.json().catch(() => ({}));
+    const tbt = typeof pData?.data === 'string' ? pData.data : (pData?.data?.token || '');
+    if (!pRes.ok || !tbt) {
+      return json(
+        { error: 'Safepay could not generate checkout authentication token (tbt).' },
+        502
+      );
+    }
 
-    // Persist tracker in D1 so webhook matches reliably
+    // Persist tracker in D1 so webhook + return verification match reliably
     await env.DB.prepare('UPDATE bookings SET safepay_tracker = ? WHERE id = ?')
       .bind(tracker, booking.id)
       .run();
 
+    // Official Express Checkout URL params (tracker + tbt + environment + source=hosted)
     const redirectUrl = `${origin}/track?token=${encodeURIComponent(tokenCode)}&payment=processing`;
     const cancelUrl = `${origin}/track?token=${encodeURIComponent(tokenCode)}&payment=cancelled`;
     const params = new URLSearchParams({
-      env: mode,
-      beacon: tracker,
+      tracker,
+      tbt,
+      environment: mode,
+      source: 'hosted',
       order_id: tokenCode,
-      source: 'custom',
       redirect_url: redirectUrl,
       cancel_url: cancelUrl,
     });
-    if (tbt) params.set('tbt', tbt);
 
-    const checkoutUrl =
+    const checkoutHost =
       mode === 'production'
-        ? `https://getsafepay.com/embedded/?${params.toString()}`
-        : `https://sandbox.api.getsafepay.com/embedded/?${params.toString()}`;
+        ? 'https://getsafepay.com/embedded/'
+        : 'https://sandbox.api.getsafepay.com/embedded/';
 
     return json({
       ok: true,
       mode,
       tracker,
       amount_pkr: totalPkr,
-      checkout_url: checkoutUrl,
+      checkout_url: `${checkoutHost}?${params.toString()}`,
     });
   } catch {
     return json({ error: 'Payment initialization error. Please try again.' }, 500);
