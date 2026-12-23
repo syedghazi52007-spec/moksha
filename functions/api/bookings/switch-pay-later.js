@@ -30,7 +30,7 @@ export async function onRequestPost({ request, env }) {
       return json({ ok: true, already_paid: true, booking });
     }
 
-    if (booking.status === 'awaiting_payment') {
+    if (booking.status === 'awaiting_payment' || booking.payment_status === 'awaiting_payment') {
       await env.DB.prepare(
         `UPDATE bookings
          SET status = 'pending',

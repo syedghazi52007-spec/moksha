@@ -173,7 +173,7 @@ export default function TokenTrackerSection({ externalToken }: TokenTrackerSecti
           </div>
 
           <div className="rounded-[18px] border border-[#CFA660]/25 bg-[#0E0A07] p-6">
-            {data?.found && data.booking && data.booking.status === 'awaiting_payment' && String((data.booking as { payment_status?: string }).payment_status || '') !== 'paid' ? (
+            {data?.found && data.booking && (data.booking.status === 'awaiting_payment' || String((data.booking as { payment_status?: string }).payment_status || '') === 'awaiting_payment') && String((data.booking as { payment_status?: string }).payment_status || '') !== 'paid' ? (
               <div className="space-y-3 text-center">
                 <div className="text-[0.68rem] font-semibold uppercase tracking-[0.2em] text-amber-300">
                   Payment Incomplete · Token Locked

@@ -1,6 +1,7 @@
 import { checkRateLimit, checkSpamShield, getIdempotentResult, looksLikeSpam, sanitizeText, saveIdempotentResult } from '../_lib/security.js';
 import { ensureCustomerTables, getAuthedCustomer } from '../_lib/customerAuth.js';
 import { getSubscriptionState } from '../_lib/subscription.js';
+import { ensurePaymentTables } from '../_lib/safepay.js';
 import { bumpDataVersion, formatDateDMY, formatPKR, getTodayPKT, isTuesdayPKT, json, normalizePKPhone, SEED_BOOKINGS, SEED_PACKAGES, SEED_SERVICES, waLink } from '../_lib/helpers.js';
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -180,14 +181,19 @@ export async function onRequestPost({ request, env }) {
     let finalNotes = notes;
 
     const preferredPayMode = body?.preferred_pay_mode === 'online' ? 'online' : 'counter';
-    const initialStatus = preferredPayMode === 'online' ? 'awaiting_payment' : 'pending';
+    const initialStatus = 'pending';
+    const initialPaymentStatus = preferredPayMode === 'online' ? 'awaiting_payment' : 'pending';
+    const initialPaymentMethod = preferredPayMode === 'online' ? 'safepay' : 'counter';
+    if (env?.DB) {
+      await ensurePaymentTables(env);
+    }
 
     if (env?.DB && preferredPayMode === 'counter') {
       // Smart Auto-Merge: Same phone + same name + same date while status is 'pending'
       try {
         const existingPending = await env.DB.prepare(
           `SELECT * FROM bookings
-           WHERE client_phone = ? AND LOWER(client_name) = LOWER(?) AND booking_date = ? AND status = 'pending'
+           WHERE client_phone = ? AND LOWER(client_name) = LOWER(?) AND booking_date = ? AND status = 'pending' AND COALESCE(payment_status, 'pending') != 'awaiting_payment'
            ORDER BY id DESC LIMIT 1`
         ).bind(client_phone, client_name, booking_date).first();
 
@@ -231,9 +237,9 @@ export async function onRequestPost({ request, env }) {
         token_code = `MK-${baseDate}-${String(seq + attempt).padStart(3, '0')}`;
         try {
           await env.DB.prepare(
-            `INSERT INTO bookings (token_code, client_phone, client_name, customer_email, source, booking_date, package_id, preferred_artist, status, total_duration_min, subtotal_pkr, discount_pkr, total_pkr, notes)
-             VALUES (?, ?, ?, ?, 'online', ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-          ).bind(token_code, client_phone, client_name, authedCustomer?.email || '', booking_date, primaryPackageId, preferred_artist, initialStatus, total_duration_min, subtotal_pkr, discount_pkr, total_pkr, notes).run();
+            `INSERT INTO bookings (token_code, client_phone, client_name, customer_email, source, booking_date, package_id, preferred_artist, status, total_duration_min, subtotal_pkr, discount_pkr, total_pkr, notes, payment_status, payment_method)
+             VALUES (?, ?, ?, ?, 'online', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          ).bind(token_code, client_phone, client_name, authedCustomer?.email || '', booking_date, primaryPackageId, preferred_artist, initialStatus, total_duration_min, subtotal_pkr, discount_pkr, total_pkr, notes, initialPaymentStatus, initialPaymentMethod).run();
           inserted = true;
           break;
         } catch (err) {
@@ -292,6 +298,8 @@ export async function onRequestPost({ request, env }) {
         package_ids: packageIds,
         preferred_artist,
         status: initialStatus,
+        payment_status: initialPaymentStatus,
+        payment_method: initialPaymentMethod,
         total_duration_min: finalDuration,
         subtotal_pkr: finalSubtotal,
         discount_pkr: finalDiscount,

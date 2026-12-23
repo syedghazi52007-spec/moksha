@@ -94,6 +94,7 @@ export async function onRequestGet({ request, env }) {
            FROM bookings
            WHERE booking_date = ?
              AND status IN ('pending','confirmed','waiting','in_chair')
+             AND COALESCE(payment_status, 'pending') != 'awaiting_payment'
            ORDER BY id ASC`
         ).bind(match.booking_date).all();
         sameDayActive = dayRes.results || [];

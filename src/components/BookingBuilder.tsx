@@ -298,7 +298,7 @@ export default function BookingBuilder({
       } else {
         const tok = data.booking.token_code;
         setCopiedToken(false);
-        if (preferredPayMode === 'online' && data.booking?.status === 'awaiting_payment') {
+        if (preferredPayMode === 'online' && (data.booking?.payment_status === 'awaiting_payment' || data.booking?.status === 'awaiting_payment')) {
           // Do NOT issue/show token before online payment is confirmed!
           setPendingOnline({ token: tok, totalPkr: data.booking?.total_pkr ?? total, waUrl: data.whatsapp_url });
           await startSafepayPayment(tok);
@@ -768,14 +768,7 @@ export default function BookingBuilder({
                       >
                         Send Details on WhatsApp
                       </a>
-                      <button
-                        type="button"
-                        disabled={payingOnline}
-                        onClick={() => startSafepayPayment(result.token)}
-                        className="inline-flex items-center rounded-full border border-emerald-400/50 bg-emerald-600 px-5 py-2.5 text-[0.74rem] font-bold uppercase tracking-[0.1em] text-white transition hover:bg-emerald-500 disabled:opacity-60"
-                      >
-                        {payingOnline ? 'Opening Safepay…' : 'Pay Online Now'}
-                      </button>
+
                       <a
                         href={`/track?token=${encodeURIComponent(result.token)}`}
                         className="inline-flex items-center rounded-full border border-[#CFA660]/45 px-5 py-2.5 text-[0.74rem] font-semibold uppercase tracking-[0.1em] text-[#F1DDB0] transition hover:bg-[#CFA660]/15"
