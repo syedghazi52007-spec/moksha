@@ -1,14 +1,39 @@
 import { checkRateLimit } from '../../_lib/security.js';
 import { getTodayPKT, json, SEED_BOOKINGS } from '../../_lib/helpers.js';
 
+const TIME_RE = /^(\d{1,2}):(\d{2})$/;
+
+function toMin(hhmm) {
+  const m = String(hhmm || '').trim().match(TIME_RE);
+  if (!m) return null;
+  const h = Number(m[1]);
+  const min = Number(m[2]);
+  if (h < 0 || h > 23 || min < 0 || min > 59) return null;
+  return h * 60 + min;
+}
+
 function fmt12(hhmm) {
-  const m = String(hhmm || '').trim().match(/^(\d{1,2}):(\d{2})$/);
+  const m = String(hhmm || '').trim().match(TIME_RE);
   if (!m) return hhmm || '';
   const h24 = Number(m[1]);
   const min = m[2];
   const suffix = h24 >= 12 ? 'PM' : 'AM';
   const h12 = h24 % 12 || 12;
   return `${h12}:${min} ${suffix}`;
+}
+
+function fmtCountdown(mins) {
+  const safe = Math.max(0, Math.round(mins));
+  if (safe <= 1) return 'Starting Now';
+  if (safe < 60) return `~${safe} min`;
+  const h = Math.floor(safe / 60);
+  const m = safe % 60;
+  return m === 0 ? `~${h} hr` : `~${h}h ${m}m`;
+}
+
+function getNowPKTMinutes() {
+  const pkt = new Date(Date.now() + 5 * 3600000);
+  return pkt.getUTCHours() * 60 + pkt.getUTCMinutes();
 }
 
 function cutoffDatePKT(daysAgo = 3) {
@@ -36,7 +61,11 @@ export async function onRequestGet({ request, env }) {
           return json({ found: false, expired: true });
         }
         const dayRes = await env.DB.prepare(
-          "SELECT id, status FROM bookings WHERE booking_date = ? AND status IN ('pending','confirmed','waiting','in_chair') ORDER BY id ASC"
+          `SELECT id, status, assigned_window_start, assigned_window_end
+           FROM bookings
+           WHERE booking_date = ?
+             AND status IN ('pending','confirmed','waiting','in_chair')
+           ORDER BY id ASC`
         ).bind(match.booking_date).all();
         sameDayActive = dayRes.results || [];
       }
@@ -54,21 +83,86 @@ export async function onRequestGet({ request, env }) {
 
   if (!match) return json({ found: false });
 
-  const idx = sameDayActive.findIndex((b) => b.id === match.id);
-  const pos = idx >= 0 ? idx + 1 : 1;
-  const ahead = Math.max(0, pos - 1);
-  const est_wait =
-    match.status === 'in_chair'
-      ? 'In Chair'
-      : match.status === 'completed'
-        ? 'Done'
-        : ahead === 0
-          ? 'Next Up'
-          : `~${ahead * 45} min`;
-  const window_label =
-    match.assigned_window_start && match.assigned_window_end
-      ? `${fmt12(match.assigned_window_start)} – ${fmt12(match.assigned_window_end)}`
-      : 'Pending salon time slot';
+  const todayPKT = getTodayPKT();
+  const nowMin = getNowPKTMinutes();
+  const isToday = match.booking_date === todayPKT;
+  const isPastDate = match.booking_date < todayPKT;
 
-  return json({ found: true, booking: match, position: pos, ahead, est_wait, window_label });
+  const myStart = toMin(match.assigned_window_start);
+  const myEnd = toMin(match.assigned_window_end);
+  const hasSlot = myStart !== null && myEnd !== null;
+
+  // Strictly order active slotted tokens by assigned time (NOT token creation id!)
+  // Exclude late/passed slots on today so a missed booking never blocks people after them.
+  const slottedQueue = sameDayActive
+    .filter((b) => {
+      const s = toMin(b.assigned_window_start);
+      const e = toMin(b.assigned_window_end);
+      if (s === null || e === null) return false;
+      if (b.id === match.id) return true;
+      if (b.status === 'in_chair') return true;
+      if (isToday && e < nowMin) return false; // Passed/late slot no longer blocks next guest
+      return true;
+    })
+    .sort((a, b) => {
+      const sa = toMin(a.assigned_window_start) ?? 9999;
+      const sb = toMin(b.assigned_window_start) ?? 9999;
+      if (sa !== sb) return sa - sb;
+      return a.id - b.id;
+    });
+
+  let pos = 0;
+  let ahead = 0;
+  let est_wait = 'Pending';
+
+  if (match.status === 'in_chair') {
+    pos = 1;
+    ahead = 0;
+    est_wait = 'In Chair';
+  } else if (match.status === 'completed') {
+    pos = 0;
+    ahead = 0;
+    est_wait = 'Done';
+  } else if (['cancelled', 'expired', 'no_show'].includes(match.status)) {
+    pos = 0;
+    ahead = 0;
+    est_wait = 'Closed';
+  } else if (!hasSlot) {
+    // Unslotted / pending request — NEVER show a fake 45-min estimate!
+    pos = 0;
+    ahead = 0;
+    est_wait = 'Pending';
+  } else {
+    const idx = slottedQueue.findIndex((b) => b.id === match.id);
+    pos = idx >= 0 ? idx + 1 : 1;
+    ahead = Math.max(0, pos - 1);
+
+    if (isPastDate) {
+      est_wait = 'Slot Passed';
+    } else if (isToday) {
+      if (nowMin > myEnd) {
+        est_wait = 'Slot Passed';
+      } else if (nowMin >= myStart && nowMin <= myEnd) {
+        est_wait = 'Your Turn Now';
+      } else {
+        est_wait = fmtCountdown(myStart - nowMin);
+      }
+    } else {
+      est_wait = fmt12(match.assigned_window_start);
+    }
+  }
+
+  const window_label = hasSlot
+    ? `${fmt12(match.assigned_window_start)} – ${fmt12(match.assigned_window_end)}`
+    : 'Pending salon time slot';
+
+  return json({
+    found: true,
+    booking: match,
+    position: pos,
+    ahead,
+    est_wait,
+    window_label,
+    has_slot: hasSlot,
+  });
 }

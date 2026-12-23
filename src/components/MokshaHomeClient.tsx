@@ -52,6 +52,39 @@ export default function MokshaHomeClient({
     review_count: '94',
   });
 
+  // Restore saved service/package/cart selections from browser until user removes them
+  useEffect(() => {
+    try {
+      const sRaw = localStorage.getItem('moksha_selected_services');
+      const pRaw = localStorage.getItem('moksha_selected_packages');
+      const cRaw = localStorage.getItem('moksha_cart');
+      if (sRaw) {
+        const sArr = JSON.parse(sRaw);
+        if (Array.isArray(sArr)) setSelectedServiceIds(sArr.filter((x) => typeof x === 'number'));
+      }
+      if (pRaw) {
+        const pArr = JSON.parse(pRaw);
+        if (Array.isArray(pArr)) setSelectedPackageIds(pArr.filter((x) => typeof x === 'number'));
+      }
+      if (cRaw) {
+        const cArr = JSON.parse(cRaw);
+        if (Array.isArray(cArr)) setCart(cArr);
+      }
+    } catch {}
+  }, []);
+
+  useEffect(() => {
+    try { localStorage.setItem('moksha_selected_services', JSON.stringify(selectedServiceIds)); } catch {}
+  }, [selectedServiceIds]);
+
+  useEffect(() => {
+    try { localStorage.setItem('moksha_selected_packages', JSON.stringify(selectedPackageIds)); } catch {}
+  }, [selectedPackageIds]);
+
+  useEffect(() => {
+    try { localStorage.setItem('moksha_cart', JSON.stringify(cart)); } catch {}
+  }, [cart]);
+
   useEffect(() => {
     fetch('/api/catalog')
       .then((r) => (r.ok ? r.json() : null))

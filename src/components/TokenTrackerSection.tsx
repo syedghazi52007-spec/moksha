@@ -138,11 +138,11 @@ export default function TokenTrackerSection({ externalToken }: TokenTrackerSecti
                 </div>
                 <div className="mt-4 grid grid-cols-3 gap-2.5">
                   <div className="rounded-xl bg-[#1D1610] p-2.5 text-center">
-                    <b className="block text-[1rem] text-white">#{data.position}</b>
-                    <small className="text-[0.64rem] uppercase tracking-[0.12em] text-[#EBD39A]">Number</small>
+                    <b className="block text-[1rem] text-white">{data.position && data.position > 0 ? `#${data.position}` : '—'}</b>
+                    <small className="text-[0.64rem] uppercase tracking-[0.12em] text-[#EBD39A]">Queue</small>
                   </div>
                   <div className="rounded-xl bg-[#1D1610] p-2.5 text-center">
-                    <b className="block text-[1rem] text-white">{data.ahead}</b>
+                    <b className="block text-[1rem] text-white">{data.position && data.position > 0 ? data.ahead : '—'}</b>
                     <small className="text-[0.64rem] uppercase tracking-[0.12em] text-[#EBD39A]">Ahead</small>
                   </div>
                   <div className="rounded-xl bg-[#1D1610] p-2.5 text-center">

@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { formatDateDMY, formatPKR, getTodayPKT } from '@/lib/format';
 import type { BridalPackage, ServiceItem } from '@/lib/types';
+import CustomerAuthModal, { type CustomerProfile } from './CustomerAuthModal';
 
 interface BookingBuilderProps {
   services: ServiceItem[];
@@ -65,6 +66,8 @@ export default function BookingBuilder({
   const [offlineQueuedMsg, setOfflineQueuedMsg] = useState('');
   const [authedUser, setAuthedUser] = useState<{ name: string; phone?: string; email: string } | null>(null);
   const [bookingForMode, setBookingForMode] = useState<'self' | 'other'>('self');
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [guestMode, setGuestMode] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -671,6 +674,30 @@ export default function BookingBuilder({
                       </div>
                     </div>
 
+                    {!authedUser && (
+                      <div className="mb-4 rounded-xl border border-[#CFA660]/45 bg-[#FBF7EF] p-3.5 text-center">
+                        <div className="text-[0.78rem] font-semibold text-[#18120C]">
+                          Sign in to save your details &amp; track every token
+                        </div>
+                        <div className="mt-2.5 flex flex-wrap items-center justify-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setAuthModalOpen(true)}
+                            className="rounded-lg bg-[#18120C] px-4 py-2 text-[0.76rem] font-semibold text-[#EBD39A] hover:bg-[#2B2016]"
+                          >
+                            Continue with Google / Account
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setGuestMode((g) => !g)}
+                            className="rounded-lg border border-[#D4CBB8] bg-white px-3.5 py-2 text-[0.74rem] font-medium text-[#524B41] hover:bg-[#F3ECE0]"
+                          >
+                            {guestMode ? 'Hide Guest Note' : 'Continue as Guest'}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
                     {authedUser && (
                       <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-gold/30 bg-[#FBF7EF] p-2">
                         <button
@@ -933,6 +960,17 @@ export default function BookingBuilder({
           )}
         </div>
       </div>
+          <CustomerAuthModal
+        open={authModalOpen}
+        onClose={() => setAuthModalOpen(false)}
+        onAuthed={(c: CustomerProfile) => {
+          setAuthedUser({ name: c.name || '', phone: c.phone || '', email: c.email || '' });
+          setBookingForMode('self');
+          setName(c.name || '');
+          setPhone(c.phone || '');
+          setGuestMode(false);
+        }}
+      />
     </section>
   );
 }
