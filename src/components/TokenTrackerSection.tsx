@@ -14,6 +14,54 @@ export default function TokenTrackerSection({ externalToken }: TokenTrackerSecti
   const [loading, setLoading] = useState(false);
   const [searched, setSearched] = useState(false);
   const [recentTokens, setRecentTokens] = useState<{ token: string; date?: string; savedAt: number }[]>([]);
+  const [paying, setPaying] = useState(false);
+  const [switching, setSwitching] = useState(false);
+  const [actionErr, setActionErr] = useState('');
+
+  async function retryOnlinePay(tok: string) {
+    setPaying(true);
+    setActionErr('');
+    try {
+      const r = await fetch('/api/payments/safepay/create', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token_code: tok }),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (d?.already_paid) { await check(tok); return; }
+      if (!r.ok || !d?.checkout_url) {
+        setActionErr(d?.error || 'Could not open checkout right now.');
+        return;
+      }
+      window.location.href = d.checkout_url;
+    } catch {
+      setActionErr('Network error opening checkout.');
+    } finally {
+      setPaying(false);
+    }
+  }
+
+  async function switchPayLater(tok: string) {
+    setSwitching(true);
+    setActionErr('');
+    try {
+      const r = await fetch('/api/bookings/switch-pay-later', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token_code: tok }),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || !d?.ok) {
+        setActionErr(d?.error || 'Could not switch to Pay Later.');
+        return;
+      }
+      await check(tok);
+    } catch {
+      setActionErr('Network error switching payment option.');
+    } finally {
+      setSwitching(false);
+    }
+  }
 
   const check = useCallback(async (code: string) => {
     const clean = code.trim().toUpperCase();
@@ -125,7 +173,40 @@ export default function TokenTrackerSection({ externalToken }: TokenTrackerSecti
           </div>
 
           <div className="rounded-[18px] border border-[#CFA660]/25 bg-[#0E0A07] p-6">
-            {data?.found && data.booking ? (
+            {data?.found && data.booking && data.booking.status === 'awaiting_payment' && String((data.booking as { payment_status?: string }).payment_status || '') !== 'paid' ? (
+              <div className="space-y-3 text-center">
+                <div className="text-[0.68rem] font-semibold uppercase tracking-[0.2em] text-amber-300">
+                  Payment Incomplete · Token Locked
+                </div>
+                <div className="font-serif text-[1.5rem] text-[#FFF7E8]">
+                  Complete Payment to Unlock Token
+                </div>
+                <p className="text-[0.84rem] leading-relaxed text-[#E3D3BA]/80">
+                  Your booking is saved, but your token will only be issued after your online payment is confirmed — or switch to Pay Later at the salon counter.
+                </p>
+                {actionErr && (
+                  <p className="rounded-lg border border-red-400/40 bg-red-950/40 px-3 py-2 text-[0.76rem] text-red-200">{actionErr}</p>
+                )}
+                <div className="flex flex-wrap justify-center gap-2.5 pt-1">
+                  <button
+                    type="button"
+                    disabled={paying}
+                    onClick={() => retryOnlinePay(data.booking!.token_code)}
+                    className="btn-gold px-5 py-2.5 text-[0.76rem] disabled:opacity-60"
+                  >
+                    {paying ? 'Opening Checkout…' : 'Complete Online Payment'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={switching}
+                    onClick={() => switchPayLater(data.booking!.token_code)}
+                    className="rounded-full border border-[#CFA660]/45 px-5 py-2.5 text-[0.76rem] font-semibold text-[#F1DDB0] hover:bg-[#CFA660]/15 disabled:opacity-60"
+                  >
+                    {switching ? 'Switching…' : 'Pay Later at Salon'}
+                  </button>
+                </div>
+              </div>
+            ) : data?.found && data.booking ? (
               <>
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-[0.68rem] uppercase tracking-[0.2em] text-[#EBD39A]">

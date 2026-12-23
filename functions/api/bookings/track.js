@@ -75,12 +75,12 @@ export async function onRequestGet({ request, env }) {
                      paid_amount = total_pkr,
                      payment_method = 'safepay',
                      paid_at = datetime('now'),
-                     status = CASE WHEN status = 'pending' THEN 'confirmed' ELSE status END,
+                     status = CASE WHEN status IN ('pending', 'awaiting_payment') THEN 'confirmed' ELSE status END,
                      updated_at = datetime('now')
                  WHERE id = ?`
               ).bind(match.id).run();
               await bumpDataVersion(env);
-              match = { ...match, payment_status: 'paid', paid_amount: match.total_pkr, payment_method: 'safepay', status: match.status === 'pending' ? 'confirmed' : match.status };
+              match = { ...match, payment_status: 'paid', paid_amount: match.total_pkr, payment_method: 'safepay', status: (match.status === 'pending' || match.status === 'awaiting_payment') ? 'confirmed' : match.status };
             }
           }
         } catch {}

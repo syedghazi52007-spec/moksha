@@ -179,7 +179,10 @@ export async function onRequestPost({ request, env }) {
     let finalDuration = total_duration_min;
     let finalNotes = notes;
 
-    if (env?.DB) {
+    const preferredPayMode = body?.preferred_pay_mode === 'online' ? 'online' : 'counter';
+    const initialStatus = preferredPayMode === 'online' ? 'awaiting_payment' : 'pending';
+
+    if (env?.DB && preferredPayMode === 'counter') {
       // Smart Auto-Merge: Same phone + same name + same date while status is 'pending'
       try {
         const existingPending = await env.DB.prepare(
@@ -229,8 +232,8 @@ export async function onRequestPost({ request, env }) {
         try {
           await env.DB.prepare(
             `INSERT INTO bookings (token_code, client_phone, client_name, customer_email, source, booking_date, package_id, preferred_artist, status, total_duration_min, subtotal_pkr, discount_pkr, total_pkr, notes)
-             VALUES (?, ?, ?, ?, 'online', ?, ?, ?, 'pending', ?, ?, ?, ?, ?)`
-          ).bind(token_code, client_phone, client_name, authedCustomer?.email || '', booking_date, primaryPackageId, preferred_artist, total_duration_min, subtotal_pkr, discount_pkr, total_pkr, notes).run();
+             VALUES (?, ?, ?, ?, 'online', ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          ).bind(token_code, client_phone, client_name, authedCustomer?.email || '', booking_date, primaryPackageId, preferred_artist, initialStatus, total_duration_min, subtotal_pkr, discount_pkr, total_pkr, notes).run();
           inserted = true;
           break;
         } catch (err) {
@@ -288,7 +291,7 @@ export async function onRequestPost({ request, env }) {
         package_id: primaryPackageId,
         package_ids: packageIds,
         preferred_artist,
-        status: 'pending',
+        status: initialStatus,
         total_duration_min: finalDuration,
         subtotal_pkr: finalSubtotal,
         discount_pkr: finalDiscount,

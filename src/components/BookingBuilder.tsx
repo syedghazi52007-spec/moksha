@@ -71,6 +71,52 @@ export default function BookingBuilder({
   const [payingOnline, setPayingOnline] = useState(false);
   const [preferredPayMode, setPreferredPayMode] = useState<'counter' | 'online'>('counter');
   const [payErr, setPayErr] = useState('');
+  const [pendingOnline, setPendingOnline] = useState<{ token: string; totalPkr: number; waUrl: string } | null>(null);
+  const [switchingPayLater, setSwitchingPayLater] = useState(false);
+
+  async function handleSwitchToPayLater(tokenCode: string) {
+    setSwitchingPayLater(true);
+    setPayErr('');
+    try {
+      const r = await fetch('/api/bookings/switch-pay-later', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token_code: tokenCode }),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || !d?.ok) {
+        setPayErr(d?.error || 'Could not switch to Pay Later right now.');
+        return;
+      }
+      saveRecentToken(tokenCode);
+      setPendingOnline(null);
+      setResult({
+        token: tokenCode,
+        waUrl: d.whatsapp_url || pendingOnline?.waUrl || '',
+        merged: false,
+        duplicateClick: false,
+        totalPkr: d.booking?.total_pkr ?? pendingOnline?.totalPkr ?? total,
+      });
+      onTokenCreated(tokenCode);
+    } catch {
+      setPayErr('Network error switching payment option.');
+    } finally {
+      setSwitchingPayLater(false);
+    }
+  }
+
+  function saveRecentToken(tok: string) {
+    try {
+      const raw = localStorage.getItem('moksha_recent_tokens');
+      const prev = raw ? JSON.parse(raw) : [];
+      const sevenDays = 7 * 24 * 60 * 60 * 1000;
+      const now = Date.now();
+      const cleaned = (Array.isArray(prev) ? prev : [])
+        .filter((t) => t && t.token && t.token !== tok && now - Number(t.savedAt || 0) < sevenDays);
+      cleaned.unshift({ token: tok, date, savedAt: now });
+      localStorage.setItem('moksha_recent_tokens', JSON.stringify(cleaned.slice(0, 5)));
+    } catch {}
+  }
 
   async function startSafepayPayment(tokenCode: string) {
     setPayingOnline(true);
@@ -240,6 +286,7 @@ export default function BookingBuilder({
           package_ids: selectedPackageIds,
           service_ids: selectedIds,
           preferred_slot: preferredSlot,
+          preferred_pay_mode: preferredPayMode,
           website_url: honeypot,
           form_loaded_at: formLoadedAt,
           idempotency_key: idempotencyKey,
@@ -251,18 +298,16 @@ export default function BookingBuilder({
       } else {
         const tok = data.booking.token_code;
         setCopiedToken(false);
-        try {
-          const raw = localStorage.getItem('moksha_recent_tokens');
-          const prev = raw ? JSON.parse(raw) : [];
-          const sevenDays = 7 * 24 * 60 * 60 * 1000;
-          const now = Date.now();
-          const cleaned = (Array.isArray(prev) ? prev : [])
-            .filter((t) => t && t.token && t.token !== tok && now - Number(t.savedAt || 0) < sevenDays);
-          cleaned.unshift({ token: tok, date, savedAt: now });
-          localStorage.setItem('moksha_recent_tokens', JSON.stringify(cleaned.slice(0, 5)));
-        } catch {}
-        setResult({ token: tok, waUrl: data.whatsapp_url, merged: Boolean(data.merged), duplicateClick: Boolean(data.duplicate_click), totalPkr: data.booking?.total_pkr });
-        onTokenCreated(tok);
+        if (preferredPayMode === 'online' && data.booking?.status === 'awaiting_payment') {
+          // Do NOT issue/show token before online payment is confirmed!
+          setPendingOnline({ token: tok, totalPkr: data.booking?.total_pkr ?? total, waUrl: data.whatsapp_url });
+          await startSafepayPayment(tok);
+        } else {
+          saveRecentToken(tok);
+          setPendingOnline(null);
+          setResult({ token: tok, waUrl: data.whatsapp_url, merged: Boolean(data.merged), duplicateClick: Boolean(data.duplicate_click), totalPkr: data.booking?.total_pkr });
+          onTokenCreated(tok);
+        }
       }
     } catch {
       try {
@@ -589,6 +634,8 @@ export default function BookingBuilder({
                     onClick={() => {
                       setErr('');
                       setResult(null);
+                      setPendingOnline(null);
+                      setPayErr('');
                       setFormLoadedAt(Date.now());
                       setIdempotencyKey(typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `idem-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
                       setOfflineQueuedMsg('');
@@ -631,7 +678,45 @@ export default function BookingBuilder({
                   </button>
                 </div>
 
-                {result ? (
+                {pendingOnline ? (
+                  <div className="moksha-pop rounded-2xl border border-[#CFA660]/40 bg-[#FFFBF2] p-6 text-center">
+                    <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-amber-100 text-[1.3rem] text-amber-800">
+                      •
+                    </div>
+                    <div className="mt-3 text-[0.7rem] font-semibold uppercase tracking-[0.16em] text-[#7D5B2B]">
+                      Payment Required First
+                    </div>
+                    <h4 className="mt-1 font-serif text-[1.45rem] text-[#18120C]">
+                      Complete Payment to Unlock Token
+                    </h4>
+                    <p className="mx-auto mt-1.5 max-w-[380px] text-[0.84rem] leading-relaxed text-[#4E4234]">
+                      Your booking total is <strong>{formatPKR(pendingOnline.totalPkr)}</strong>. Your token will be issued immediately once your online payment is confirmed.
+                    </p>
+                    {payErr && (
+                      <p className="mt-3 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-[0.78rem] text-red-700">
+                        {payErr}
+                      </p>
+                    )}
+                    <div className="mt-5 flex flex-col gap-2.5 sm:flex-row sm:justify-center">
+                      <button
+                        type="button"
+                        disabled={payingOnline}
+                        onClick={() => startSafepayPayment(pendingOnline.token)}
+                        className="btn-dark px-6 py-2.5 text-[0.78rem] disabled:opacity-60"
+                      >
+                        {payingOnline ? 'Opening Checkout…' : 'Continue to Online Payment'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={switchingPayLater}
+                        onClick={() => handleSwitchToPayLater(pendingOnline.token)}
+                        className="rounded-full border border-ink/20 bg-white px-5 py-2.5 text-[0.78rem] font-semibold text-[#18120C] hover:bg-[#F3EDE2] disabled:opacity-60"
+                      >
+                        {switchingPayLater ? 'Switching…' : 'Pay Later at Salon'}
+                      </button>
+                    </div>
+                  </div>
+                ) : result ? (
                   <div className="moksha-pop rounded-2xl border border-[#CFA660]/35 bg-obsidian p-6 text-center text-white shadow-xl">
                     <div className="moksha-check mx-auto flex h-14 w-14 items-center justify-center rounded-full border border-[#EBD39A]/60 bg-[#EBD39A]/15 text-[1.6rem] text-[#F1DDB0]">
                       ✓
@@ -978,57 +1063,67 @@ export default function BookingBuilder({
                     )}
                     {err && <p className="mt-2.5 text-[0.82rem] font-medium text-[#8c2d23]">{err}</p>}
 
-                    <div className="mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between">
-                      <button
-                        type="button"
-                        onClick={() => setModalOpen(false)}
-                        className="rounded-full border border-ink/15 px-4 py-2.5 text-[0.78rem] font-medium text-muted hover:bg-ink/5"
-                      >
-                        Back to Services
-                      </button>
-                                          <div className="mt-3 rounded-xl border border-[#DFD8CA] bg-[#FBF9F4] p-3">
-                      <div className="mb-2 text-[0.72rem] font-semibold text-[#18120C]">
-                        Choose Payment Option (before token is issued)
+                    <div className="mt-4 rounded-2xl border border-[#DFD6C7] bg-[#FAF6EE] p-4">
+                      <div className="mb-2.5 text-[0.78rem] font-semibold text-[#18120C]">
+                        How would you like to pay?
                       </div>
-                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                         <button
                           type="button"
-                          onClick={() => setPreferredPayMode('counter')}
-                          className={`rounded-lg border px-3 py-2 text-left text-[0.76rem] font-semibold transition ${
-                            preferredPayMode === 'counter'
-                              ? 'border-[#1D2327] bg-[#1D2327] text-white'
-                              : 'border-[#DCD6C8] bg-white text-[#3C434A] hover:bg-[#F5F2EB]'
+                          onClick={() => setPreferredPayMode('online')}
+                          className={`rounded-xl border p-3.5 text-left transition ${
+                            preferredPayMode === 'online'
+                              ? 'border-[#18120C] bg-[#18120C] text-white shadow-sm'
+                              : 'border-[#D8CFC0] bg-white text-[#18120C] hover:border-[#C7A15E]'
                           }`}
                         >
-                          Pay at Salon Counter
-                          <span className="mt-0.5 block text-[0.68rem] font-normal opacity-80">
-                            Get token now, pay on arrival
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[0.82rem] font-semibold">Pay Online First</span>
+                            <span className={`h-3.5 w-3.5 rounded-full border-2 ${preferredPayMode === 'online' ? 'border-[#EBD39A] bg-[#EBD39A]' : 'border-[#BDB2A1]'}`} />
+                          </div>
+                          <span className="mt-1 block text-[0.71rem] leading-snug opacity-80">
+                            Visa, Mastercard or Google Pay via Safepay. Token is issued only after payment confirms.
                           </span>
                         </button>
                         <button
                           type="button"
-                          onClick={() => setPreferredPayMode('online')}
-                          className={`rounded-lg border px-3 py-2 text-left text-[0.76rem] font-semibold transition ${
-                            preferredPayMode === 'online'
-                              ? 'border-emerald-700 bg-emerald-700 text-white'
-                              : 'border-[#DCD6C8] bg-white text-[#3C434A] hover:bg-emerald-50'
+                          onClick={() => setPreferredPayMode('counter')}
+                          className={`rounded-xl border p-3.5 text-left transition ${
+                            preferredPayMode === 'counter'
+                              ? 'border-[#18120C] bg-[#18120C] text-white shadow-sm'
+                              : 'border-[#D8CFC0] bg-white text-[#18120C] hover:border-[#C7A15E]'
                           }`}
                         >
-                          Pay Online (Safepay)
-                          <span className="mt-0.5 block text-[0.68rem] font-normal opacity-80">
-                            Card, JazzCash, EasyPaisa &amp; Raast
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[0.82rem] font-semibold">Pay Later at Salon</span>
+                            <span className={`h-3.5 w-3.5 rounded-full border-2 ${preferredPayMode === 'counter' ? 'border-[#EBD39A] bg-[#EBD39A]' : 'border-[#BDB2A1]'}`} />
+                          </div>
+                          <span className="mt-1 block text-[0.71rem] leading-snug opacity-80">
+                            Get your token right now. Payment stays marked Pending until paid at the counter.
                           </span>
                         </button>
                       </div>
                     </div>
 
-<button
+                    <div className="mt-4 flex flex-col-reverse gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+                      <button
+                        type="button"
+                        onClick={() => setModalOpen(false)}
+                        className="rounded-full border border-ink/15 px-5 py-2.5 text-[0.78rem] font-medium text-muted hover:bg-ink/5"
+                      >
+                        Back to Services
+                      </button>
+                      <button
                         type="button"
                         onClick={handleSubmit}
-                        disabled={submitting}
-                        className="btn-dark w-full px-6 py-2.5 text-[0.78rem] sm:w-auto"
+                        disabled={submitting || payingOnline}
+                        className="btn-dark w-full px-6 py-2.5 text-[0.78rem] disabled:opacity-60 sm:w-auto"
                       >
-                        {submitting || payingOnline ? 'Processing…' : preferredPayMode === 'online' ? 'Proceed to Online Payment' : 'Confirm & Request Token'}
+                        {submitting || payingOnline
+                          ? 'Processing…'
+                          : preferredPayMode === 'online'
+                            ? 'Pay Online & Get Token'
+                            : 'Confirm & Get Token'}
                       </button>
                     </div>
                   </>

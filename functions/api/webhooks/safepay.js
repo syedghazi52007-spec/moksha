@@ -96,7 +96,7 @@ export async function onRequestPost({ request, env }) {
                payment_method = 'safepay',
                gateway_txn_id = ?,
                paid_at = datetime('now'),
-               status = CASE WHEN status = 'pending' THEN 'confirmed' ELSE status END,
+               status = CASE WHEN status IN ('pending', 'awaiting_payment') THEN 'confirmed' ELSE status END,
                updated_at = datetime('now')
            WHERE id = ?`
         ).bind(paidAmt, txnId, booking.id).run();

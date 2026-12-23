@@ -1120,6 +1120,12 @@ export default function ControlDashboard() {
       return true;
     })
     .filter((b) => queueStatusFilter === 'all' || b.status === queueStatusFilter)
+    .filter((b) => {
+      const paid = String((b as unknown as { payment_status?: string }).payment_status || '') === 'paid';
+      if (paymentFilter === 'paid') return paid;
+      if (paymentFilter === 'pending') return !paid;
+      return true;
+    })
     .sort((a, b) => {
       const dCmp = a.booking_date.localeCompare(b.booking_date);
       if (dCmp !== 0) return queueDateMode === 'past' ? -dCmp : dCmp;
