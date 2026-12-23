@@ -68,6 +68,34 @@ export default function BookingBuilder({
   const [bookingForMode, setBookingForMode] = useState<'self' | 'other'>('self');
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [guestMode, setGuestMode] = useState(false);
+  const [payingOnline, setPayingOnline] = useState(false);
+  const [payErr, setPayErr] = useState('');
+
+  async function startSafepayPayment(tokenCode: string) {
+    setPayingOnline(true);
+    setPayErr('');
+    try {
+      const r = await fetch('/api/payments/safepay/create', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token_code: tokenCode }),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (d?.already_paid) {
+        window.location.href = `/track?token=${encodeURIComponent(tokenCode)}`;
+        return;
+      }
+      if (!r.ok || !d?.checkout_url) {
+        setPayErr(d?.error || 'Online payment unavailable right now. You can pay at the salon counter.');
+        return;
+      }
+      window.location.href = d.checkout_url;
+    } catch {
+      setPayErr('Network error starting online payment.');
+    } finally {
+      setPayingOnline(false);
+    }
+  }
 
   useEffect(() => {
     let active = true;
@@ -654,6 +682,14 @@ export default function BookingBuilder({
                       >
                         Send Details on WhatsApp
                       </a>
+                      <button
+                        type="button"
+                        disabled={payingOnline}
+                        onClick={() => startSafepayPayment(result.token)}
+                        className="inline-flex items-center rounded-full border border-emerald-400/50 bg-emerald-600 px-5 py-2.5 text-[0.74rem] font-bold uppercase tracking-[0.1em] text-white transition hover:bg-emerald-500 disabled:opacity-60"
+                      >
+                        {payingOnline ? 'Opening Safepay…' : 'Pay Online Now'}
+                      </button>
                       <a
                         href={`/track?token=${encodeURIComponent(result.token)}`}
                         className="inline-flex items-center rounded-full border border-[#CFA660]/45 px-5 py-2.5 text-[0.74rem] font-semibold uppercase tracking-[0.1em] text-[#F1DDB0] transition hover:bg-[#CFA660]/15"
@@ -661,6 +697,11 @@ export default function BookingBuilder({
                         Track Token
                       </a>
                     </div>
+                    {payErr && (
+                      <p className="mt-2 rounded-lg border border-red-400/30 bg-red-950/40 px-3 py-2 text-[0.76rem] text-red-200">
+                        {payErr}
+                      </p>
+                    )}
                   </div>
                 ) : (
                   <>

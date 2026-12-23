@@ -127,8 +127,19 @@ export default function TokenTrackerSection({ externalToken }: TokenTrackerSecti
           <div className="rounded-[18px] border border-[#CFA660]/25 bg-[#0E0A07] p-6">
             {data?.found && data.booking ? (
               <>
-                <div className="text-[0.68rem] uppercase tracking-[0.2em] text-[#EBD39A]">
-                  {data.booking.status.replace('_', ' ')}
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[0.68rem] uppercase tracking-[0.2em] text-[#EBD39A]">
+                    {data.booking.status.replace('_', ' ')}
+                  </span>
+                  {String((data.booking as { payment_status?: string }).payment_status || '') === 'paid' ? (
+                    <span className="rounded-full border border-emerald-400/40 bg-emerald-500/20 px-2.5 py-0.5 text-[0.64rem] font-bold uppercase tracking-[0.08em] text-emerald-300">
+                      Paid Online
+                    </span>
+                  ) : (
+                    <span className="rounded-full border border-amber-400/40 bg-amber-500/15 px-2.5 py-0.5 text-[0.64rem] font-semibold uppercase tracking-[0.08em] text-amber-200">
+                      Pay at Counter
+                    </span>
+                  )}
                 </div>
                 <div className="mt-1 font-serif text-[2.1rem] tracking-[0.06em] text-[#F1DDB0]">
                   {data.booking.token_code}
