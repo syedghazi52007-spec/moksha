@@ -1,13 +1,14 @@
 'use client';
 
 import SubscriptionAdminPanel from './SubscriptionAdminPanel';
+import ClientsAdminPanel from './ClientsAdminPanel';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { formatDateDMY, formatDateTimeDMY, formatPKR, getTodayPKT, waLink } from '@/lib/format';
 import type { BookingRecord, BookingStatus, BridalPackage, ProductItem, ServiceItem } from '@/lib/types';
 
-type Tab = 'overview' | 'schedule' | 'queue' | 'orders' | 'packages' | 'staff' | 'gallery' | 'categories' | 'services' | 'products' | 'settings';
+type Tab = 'overview' | 'schedule' | 'queue' | 'clients' | 'orders' | 'packages' | 'staff' | 'gallery' | 'categories' | 'services' | 'products' | 'settings';
 
 interface OrderRecord {
   id: number;
@@ -1192,6 +1193,7 @@ export default function ControlDashboard() {
             ['overview', 'Overview & Logs'],
             ['schedule', 'Daily Schedule'],
             ['queue', `Live Queue (${bookings.length})${bookings.filter((b) => b.status === 'pending').length ? ` · ${bookings.filter((b) => b.status === 'pending').length} new` : ''}`],
+            ['clients', 'Clients & Accounts'],
             ['orders', `Product Orders (${orders.length})`],
             ['packages', `Packages (${packages.length})`],
             ['staff', `Staff & Hours (${staffList.length})`],
@@ -3006,6 +3008,8 @@ export default function ControlDashboard() {
               </div>
             </div>
           )}
+
+          {tab === 'clients' && <ClientsAdminPanel />}
 
           {tab === 'settings' && (
             <div className="space-y-6">
