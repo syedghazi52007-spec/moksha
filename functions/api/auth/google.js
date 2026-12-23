@@ -51,7 +51,7 @@ export async function onRequestPost({ request, env }) {
     await linkLegacyRecordsByEmail(env, user.id, email);
     const cookie = await createCustomerSessionCookie(env, user.id, email);
     return json(
-      { ok: true, customer: { id: user.id, email: user.email, name: user.name, phone: user.phone || '', email_verified: 1 } },
+      { ok: true, needs_phone: !String(user.phone || '').trim(), customer: { id: user.id, email: user.email, name: user.name, phone: user.phone || '', email_verified: 1 } },
       200,
       { 'Set-Cookie': cookie }
     );

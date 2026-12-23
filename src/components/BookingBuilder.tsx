@@ -63,6 +63,29 @@ export default function BookingBuilder({
   const [formLoadedAt, setFormLoadedAt] = useState<number>(() => Date.now());
   const [idempotencyKey, setIdempotencyKey] = useState<string>('');
   const [offlineQueuedMsg, setOfflineQueuedMsg] = useState('');
+  const [authedUser, setAuthedUser] = useState<{ name: string; phone?: string; email: string } | null>(null);
+  const [bookingForMode, setBookingForMode] = useState<'self' | 'other'>('self');
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/auth/me', { cache: 'no-store' })
+      .then((r) => r.json())
+      .then((d) => {
+        if (!active || !d?.authenticated || !d?.customer) return;
+        const u = {
+          name: String(d.customer.name || ''),
+          phone: String(d.customer.phone || ''),
+          email: String(d.customer.email || ''),
+        };
+        setAuthedUser(u);
+        if (bookingForMode === 'self') {
+          setName((prev) => prev || u.name);
+          setPhone((prev) => prev || (u.phone || ''));
+        }
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [modalOpen]);
 
   useEffect(() => {
     const flushOfflineQueue = async () => {
@@ -647,6 +670,41 @@ export default function BookingBuilder({
                         {[...pickedPkgs.map((p) => p.name), ...pickedSvcs.map((s) => s.name)].join(' · ')}
                       </div>
                     </div>
+
+                    {authedUser && (
+                      <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-gold/30 bg-[#FBF7EF] p-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setBookingForMode('self');
+                            setName(authedUser.name || '');
+                            setPhone(authedUser.phone || '');
+                          }}
+                          className={`flex-1 rounded-lg px-3 py-2 text-[0.74rem] font-semibold transition ${
+                            bookingForMode === 'self'
+                              ? 'bg-[#18120C] text-[#EBD39A] shadow-sm'
+                              : 'bg-white text-ink hover:bg-[#EFE4CE]'
+                          }`}
+                        >
+                          Continue with My Details
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setBookingForMode('other');
+                            setName('');
+                            setPhone('');
+                          }}
+                          className={`flex-1 rounded-lg px-3 py-2 text-[0.74rem] font-semibold transition ${
+                            bookingForMode === 'other'
+                              ? 'bg-[#18120C] text-[#EBD39A] shadow-sm'
+                              : 'bg-white text-ink hover:bg-[#EFE4CE]'
+                          }`}
+                        >
+                          New Token / Someone Else
+                        </button>
+                      </div>
+                    )}
 
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                       <div>

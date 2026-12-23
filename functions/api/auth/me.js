@@ -52,7 +52,7 @@ export async function onRequestGet({ request, env }) {
       ).bind(String(customer.email).toLowerCase()).first();
     } catch {}
 
-    return json({ authenticated: true, customer, bookings, imported, subscription });
+    return json({ authenticated: true, needs_phone: !String(customer.phone || '').trim(), customer, bookings, imported, subscription });
   } catch {
     return json({ authenticated: false, customer: null, bookings: [], imported: null });
   }

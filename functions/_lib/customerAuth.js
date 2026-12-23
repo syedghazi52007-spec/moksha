@@ -45,6 +45,17 @@ export async function ensureCustomerTables(env) {
     try {
       await env.DB.prepare('ALTER TABLE bookings ADD COLUMN customer_email TEXT DEFAULT ""').run();
     } catch {}
+    // Safe free-tier performance indexes (prevent full-table scans on D1)
+    const idxStmts = [
+      'CREATE INDEX IF NOT EXISTS idx_bookings_date ON bookings(booking_date)',
+      'CREATE INDEX IF NOT EXISTS idx_bookings_status ON bookings(status)',
+      'CREATE INDEX IF NOT EXISTS idx_bookings_email ON bookings(customer_email)',
+      'CREATE INDEX IF NOT EXISTS idx_bookings_token ON bookings(token_code)',
+      'CREATE INDEX IF NOT EXISTS idx_bookings_phone ON bookings(client_phone)',
+    ];
+    for (const sql of idxStmts) {
+      try { await env.DB.prepare(sql).run(); } catch {}
+    }
     _authTablesReady = true;
   } catch {}
 }

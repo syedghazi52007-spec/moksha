@@ -31,7 +31,8 @@ interface Props {
 }
 
 export default function CustomerAuthModal({ open, onClose, onAuthed }: Props) {
-  const [mode, setMode] = useState<'login' | 'signup' | 'reset'>('login');
+  const [mode, setMode] = useState<'login' | 'signup' | 'reset' | 'complete_phone'>('login');
+  const [pendingCustomer, setPendingCustomer] = useState<CustomerProfile | null>(null);
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
@@ -69,6 +70,14 @@ export default function CustomerAuthModal({ open, onClose, onAuthed }: Props) {
               setErr(d?.error || 'Google sign-in failed.');
               return;
             }
+            if (d.needs_phone || !String(d.customer.phone || '').trim()) {
+              setPendingCustomer(d.customer);
+              setName(d.customer.name || '');
+              setPhone('');
+              setMsg('Signed in with Google! Please add your WhatsApp number once for fast future bookings.');
+              setMode('complete_phone');
+              return;
+            }
             onAuthed(d.customer);
             onClose();
           } catch {
@@ -100,7 +109,7 @@ export default function CustomerAuthModal({ open, onClose, onAuthed }: Props) {
 
   if (!open) return null;
 
-  const switchMode = (next: 'login' | 'signup' | 'reset') => {
+  const switchMode = (next: 'login' | 'signup' | 'reset' | 'complete_phone') => {
     setMode(next);
     setErr('');
     setMsg('');
@@ -168,6 +177,20 @@ export default function CustomerAuthModal({ open, onClose, onAuthed }: Props) {
         }
         onAuthed(d.customer);
         onClose();
+      } else if (mode === 'complete_phone') {
+        const r = await fetch('/api/auth/profile', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name, phone }),
+        });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok || !d?.customer) {
+          setErr(d?.error || 'Could not save your WhatsApp number.');
+          return;
+        }
+        setPendingCustomer(null);
+        onAuthed(d.customer);
+        onClose();
       } else {
         const r = await fetch('/api/auth/reset-password', {
           method: 'POST',
@@ -213,12 +236,13 @@ export default function CustomerAuthModal({ open, onClose, onAuthed }: Props) {
           Client Portal
         </div>
         <h3 className="mt-1 font-serif text-[1.75rem]">
-          {mode === 'login' ? 'Sign In' : mode === 'signup' ? 'Create Account' : 'Reset Password'}
+          {mode === 'login' ? 'Sign In' : mode === 'signup' ? 'Create Account' : mode === 'complete_phone' ? 'Complete Your Profile' : 'Reset Password'}
         </h3>
         <p className="mt-0.5 text-[0.8rem] text-[#665441]">
           Keep all your bookings, tokens &amp; visit history in one place.
         </p>
 
+        {mode !== 'complete_phone' && (
         <div className="mt-4 flex gap-2 rounded-full bg-[#EFE6D4] p-1 text-[0.74rem] font-medium">
           <button
             type="button"
@@ -236,7 +260,9 @@ export default function CustomerAuthModal({ open, onClose, onAuthed }: Props) {
           </button>
         </div>
 
-        {googleClientId && mode !== 'reset' && (
+        )}
+
+        {googleClientId && mode !== 'reset' && mode !== 'complete_phone' && (
           <div className="mt-4 flex flex-col items-center">
             <div id="moksha-google-btn" />
             <div className="mt-3 text-[0.7rem] uppercase tracking-[0.16em] text-[#8C7559]">or use email</div>
@@ -244,6 +270,24 @@ export default function CustomerAuthModal({ open, onClose, onAuthed }: Props) {
         )}
 
         <form onSubmit={submitForm} className="mt-4 space-y-3">
+          {mode === 'complete_phone' && (
+            <>
+              <input
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                required
+                placeholder="Full Name"
+                className="w-full rounded-xl border border-[#CFA660]/40 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-[#7D5B2B]"
+              />
+              <input
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                required
+                placeholder="WhatsApp / Phone Number (e.g. 0300-1234567)"
+                className="w-full rounded-xl border border-[#CFA660]/40 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-[#7D5B2B]"
+              />
+            </>
+          )}
           {mode === 'signup' && (
             <>
               <input
@@ -262,6 +306,7 @@ export default function CustomerAuthModal({ open, onClose, onAuthed }: Props) {
             </>
           )}
 
+          {mode !== 'complete_phone' && (
           <div className="flex gap-2">
             <input
               type="email"
@@ -271,7 +316,9 @@ export default function CustomerAuthModal({ open, onClose, onAuthed }: Props) {
               placeholder="Email Address"
               className="flex-1 rounded-xl border border-[#CFA660]/40 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-[#7D5B2B]"
             />
-            {mode !== 'login' && (
+            )}
+
+          {mode !== 'login' && mode !== 'complete_phone' && (
               <button
                 type="button"
                 disabled={loading}
@@ -293,6 +340,7 @@ export default function CustomerAuthModal({ open, onClose, onAuthed }: Props) {
             />
           )}
 
+          {mode !== 'complete_phone' && (
           <input
             type="password"
             value={password}
@@ -301,6 +349,7 @@ export default function CustomerAuthModal({ open, onClose, onAuthed }: Props) {
             placeholder={mode === 'reset' ? 'New Password (min 6 chars)' : 'Password'}
             className="w-full rounded-xl border border-[#CFA660]/40 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-[#7D5B2B]"
           />
+          )}
 
           {err && <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[0.78rem] text-red-700">{err}</p>}
           {msg && <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-[0.78rem] text-emerald-700">{msg}</p>}
@@ -310,12 +359,24 @@ export default function CustomerAuthModal({ open, onClose, onAuthed }: Props) {
             disabled={loading}
             className="btn-gold w-full justify-center py-2.5 text-[0.76rem] font-bold disabled:opacity-50"
           >
-            {loading ? 'Please wait…' : mode === 'login' ? 'Sign In' : mode === 'signup' ? 'Verify & Create Account' : 'Update Password'}
+            {loading ? 'Please wait…' : mode === 'login' ? 'Sign In' : mode === 'signup' ? 'Verify & Create Account' : mode === 'complete_phone' ? 'Save & Continue' : 'Update Password'}
           </button>
         </form>
 
         <div className="mt-3 text-center text-[0.76rem] text-[#665441]">
-          {mode === 'login' ? (
+          {mode === 'complete_phone' ? (
+            <button
+              type="button"
+              onClick={() => {
+                if (pendingCustomer) onAuthed(pendingCustomer);
+                setPendingCustomer(null);
+                onClose();
+              }}
+              className="text-[#7D5B2B] hover:underline"
+            >
+              Skip for now
+            </button>
+          ) : mode === 'login' ? (
             <button type="button" onClick={() => switchMode('reset')} className="text-[#7D5B2B] hover:underline">
               Forgot password? Reset with Email OTP
             </button>
