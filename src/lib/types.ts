@@ -1,6 +1,7 @@
 export type ServiceCategory = 'Hair' | 'Makeup' | 'Aesthetics' | 'Nails' | 'Mehendi';
 
 export type BookingStatus =
+  | 'awaiting_payment'
   | 'pending'
   | 'confirmed'
   | 'in_chair'
